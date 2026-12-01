@@ -338,7 +338,10 @@ class YouTubeMusic(
         if (session != null) {
             val list = url.substringAfter("list=", "").substringBefore('&')
             account.playlist(list)?.let { (title, songs) ->
-                val collection = Collection(url, CollectionKind.Playlist, title.orEmpty(), null, songs.items.firstOrNull()?.artworkUri)
+                // The account's answer does not always name the list; a public one is named on its own page.
+                val name = title?.takeIf { it.isNotBlank() }
+                    ?: runCatching { PlaylistInfo.getInfo(service, url).name }.getOrNull().orEmpty()
+                val collection = Collection(url, CollectionKind.Playlist, name, null, songs.items.firstOrNull()?.artworkUri)
                 return@io LinkedPlaylist(collection, songs.onIo())
             }
         }
