@@ -144,7 +144,9 @@ fun SearchScreen(
                 results.failed -> Message(stringResource(R.string.search_failed), stringResource(R.string.retry), search::retry)
                 !results.loaded -> Message(stringResource(R.string.search_idle))
                 results.items.isEmpty() -> Message(stringResource(R.string.search_empty, query.text))
-                query.kind == SearchKind.Songs || query.kind == SearchKind.Videos -> {
+                // A pasted playlist link finds the playlist, whichever kind is chosen.
+                (query.kind == SearchKind.Songs || query.kind == SearchKind.Videos) &&
+                    results.items.none { it is SearchResult.Group } -> {
                     val songs = remember(results.items) { results.items.mapNotNull { (it as? SearchResult.Track)?.song } }
                     SongList(
                         songs = songs,

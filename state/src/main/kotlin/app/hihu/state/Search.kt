@@ -99,18 +99,20 @@ class Search(
     }
 
     /**
-     * The song a link in [text] points at, as the only result, or null when [text] holds no song
-     * link and should be searched for. A link to a song that is private or gone finds nothing.
+     * What a link in [text] points at, a song or else a playlist, as the only result; null when
+     * [text] holds no such link and should be searched for. A link to something private or gone
+     * finds nothing. A song link that also names a playlist, as one played from it does, is the song.
      */
     private suspend fun linked(text: String): Page<SearchResult>? {
         val link = linkIn(text) ?: return null
-        val song = try {
-            links.song(link)
+        val found = try {
+            links.song(link)?.let(SearchResult::Track)
+                ?: links.playlist(link)?.collection?.let(SearchResult::Group)
         } catch (e: ContentUnavailable) {
-            Log.w(TAG, "search: the linked song is unavailable", e)
+            Log.w(TAG, "search: what the link points at is unavailable", e)
             return Page(emptyList(), null)
         } ?: return null
-        return Page(listOf(SearchResult.Track(song)), null)
+        return Page(listOf(found), null)
     }
 
     private companion object {
