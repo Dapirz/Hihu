@@ -14,3 +14,8 @@
 -keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite {
     <fields>;
 }
+
+# Line numbers stay in stack traces, so a log a user sends with a bug report can be read back with
+# this build's mapping file; the source file names themselves are dropped.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
