@@ -303,17 +303,18 @@ class Playback(
      * The saved queue as the service needs it to start again after Hihu was closed, from a
      * headset's play button or the system's resume card; null when nothing was saved.
      */
-    suspend fun resumable(): MediaSession.MediaItemsWithStartPosition? {
+    suspend fun resumable(): Resumable? {
         val snapshot = runCatching { saved.load() }.getOrNull() ?: return null
         if (snapshot.songs.isEmpty()) return null
-        return MediaSession.MediaItemsWithStartPosition(snapshot.songs.map(::toMediaItem), snapshot.index, snapshot.positionMs)
+        return Resumable(
+            MediaSession.MediaItemsWithStartPosition(snapshot.songs.map(::toMediaItem), snapshot.index, snapshot.positionMs),
+            snapshot.shuffle,
+            playerRepeat(snapshot.repeat),
+        )
     }
 
-    /** The saved shuffle mode and the player's repeat mode, for the service to set as it resumes. */
-    suspend fun resumableModes(): Pair<Boolean, Int>? {
-        val snapshot = runCatching { saved.load() }.getOrNull() ?: return null
-        return snapshot.shuffle to playerRepeat(snapshot.repeat)
-    }
+    /** A saved queue read once: its items where it stopped, and the modes to set on the player. */
+    class Resumable(val items: MediaSession.MediaItemsWithStartPosition, val shuffle: Boolean, val repeatMode: Int)
 
     /** Takes every copy of the song [songId] out of the queue; if it is playing, the next one plays. */
     fun drop(songId: String) {

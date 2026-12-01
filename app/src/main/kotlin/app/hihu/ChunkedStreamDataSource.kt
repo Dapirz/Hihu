@@ -1,5 +1,6 @@
 package app.hihu
 
+import java.io.IOException
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
@@ -58,6 +59,8 @@ class ChunkedStreamDataSource private constructor(private val http: HttpDataSour
         var read = source.read(buffer, offset, length)
         if (read == C.RESULT_END_OF_INPUT) {
             source.close()
+            // Not kept while the next chunk opens: if that fails, nothing points at a closed source.
+            current = null
             openChunk()
             read = current?.read(buffer, offset, length) ?: C.RESULT_END_OF_INPUT
         }
@@ -103,9 +106,11 @@ class ChunkedStreamDataSource private constructor(private val http: HttpDataSour
         val source = http.createDataSource()
         try {
             source.open(chunk)
-        } catch (e: HttpDataSource.InvalidResponseCodeException) {
+        } catch (e: IOException) {
+            // A source that failed to open is closed here; nothing else holds it.
+            runCatching { source.close() }
             // Only the range and the client name: the URL itself carries the phone's IP address.
-            Log.w(
+            if (e is HttpDataSource.InvalidResponseCodeException) Log.w(
                 TAG,
                 "stream: chunk $position-$last of $end (request $requests, client ${base.uri.getQueryParameter("c")}) " +
                     "refused with ${e.responseCode}",

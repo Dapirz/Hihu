@@ -115,8 +115,8 @@ class PlaybackService : MediaSessionService() {
     private var retries = 0
     private var retriedId: String? = null
 
-    /** True while a failed stream waits for the phone to be online again. */
-    private var waitingForNetwork = false
+    /** The song whose failed stream waits for the phone to be online again, or null. */
+    private var waitingFor: String? = null
 
     /**
      * Tries a stream again when it fails on the network: a few times with a growing wait, or once
@@ -124,15 +124,24 @@ class PlaybackService : MediaSessionService() {
      * so the music does not stop over one bad song.
      */
     private val retrying = object : Player.Listener {
+        // Another song, picked or come next: what waited to be tried again is moot, and a song that
+        // failed before gets its full share of tries when it comes round again.
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (mediaItem?.mediaId == retriedId) return
+            waitingFor = null
+            retriedId = null
+            retries = 0
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             val player = session?.player ?: return
             if (error.errorCode !in NETWORK_ERRORS) return
+            val id = player.currentMediaItem?.mediaId
             if (!online()) {
                 Log.w(TAG, "playback: offline, waiting for the network to try again")
-                waitingForNetwork = true
+                waitingFor = id
                 return
             }
-            val id = player.currentMediaItem?.mediaId
             if (id != retriedId) {
                 retriedId = id
                 retries = 0
@@ -149,23 +158,23 @@ class PlaybackService : MediaSessionService() {
             val wait = FIRST_RETRY_MS shl retries
             retries++
             Log.w(TAG, "playback: stream failed (${error.errorCodeName}), trying again in $wait ms")
-            main.postDelayed({ retry(player) }, wait)
+            main.postDelayed({ retry(player, id) }, wait)
         }
     }
 
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             main.post {
-                if (!waitingForNetwork) return@post
-                waitingForNetwork = false
-                session?.player?.let(::retry)
+                val id = waitingFor ?: return@post
+                waitingFor = null
+                session?.player?.let { retry(it, id) }
             }
         }
     }
 
-    /** Opens the failed song again where it stopped, if it is still the one that failed. */
-    private fun retry(player: Player) {
-        if (player.playerError == null) return
+    /** Opens the failed song [id] again where it stopped, if it is still the one playing and still failed. */
+    private fun retry(player: Player, id: String?) {
+        if (player.playerError == null || player.currentMediaItem?.mediaId != id) return
         player.prepare()
     }
 
@@ -212,8 +221,9 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         runCatching { connectivity.unregisterNetworkCallback(network) }
-        audio.unregisterAudioDeviceCallback(headphones)
-        normalizer.detach()
+        // Nothing here may stop the player below from being released.
+        runCatching { audio.unregisterAudioDeviceCallback(headphones) }
+        runCatching { normalizer.detach() }
         session?.run {
             player.release()
             release()
@@ -239,11 +249,9 @@ class PlaybackService : MediaSessionService() {
                     null -> future.setException(UnsupportedOperationException("playback: nothing to resume"))
                     else -> {
                         // The items carry no modes; the saved shuffle and repeat go on the player itself.
-                        app.state.playback.resumableModes()?.let { (shuffle, repeat) ->
-                            mediaSession.player.shuffleModeEnabled = shuffle
-                            mediaSession.player.repeatMode = repeat
-                        }
-                        future.set(saved)
+                        mediaSession.player.shuffleModeEnabled = saved.shuffle
+                        mediaSession.player.repeatMode = saved.repeatMode
+                        future.set(saved.items)
                     }
                 }
             }
