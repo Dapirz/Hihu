@@ -118,7 +118,10 @@ class Account(
         _status.value = AccountStatus.SignedOut
     }
 
-    /** Ends a session the provider refused while the app ran: the user has to sign in again. */
+    /**
+     * Ends a session the provider refused while the app ran: the user has to sign in again. Only
+     * from SignedIn: while Checking, [check] meets the same refusal itself and ends it there.
+     */
     private fun expire() {
         if (_status.value !is AccountStatus.SignedIn) return
         Log.w(TAG, "account: the session is no longer accepted")

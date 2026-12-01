@@ -1,5 +1,6 @@
 package app.hihu.state
 
+import android.os.SystemClock
 import android.util.Log
 import app.hihu.music.Collection
 import app.hihu.music.MusicRadio
@@ -147,7 +148,7 @@ class Radio(
 
     private fun more() {
         val fetch = next ?: return
-        if (job?.isActive == true || System.currentTimeMillis() < quietUntil) return
+        if (job?.isActive == true || SystemClock.elapsedRealtime() < quietUntil) return
         job = scope.launch { load(fetch) }
     }
 
@@ -181,7 +182,7 @@ class Radio(
         } catch (e: Exception) {
             Log.w(TAG, "radio: cannot load similar songs", e)
             // Not asked again on the next tick of the position, only after a pause.
-            quietUntil = System.currentTimeMillis() + FAILED_PAUSE_MS
+            quietUntil = SystemClock.elapsedRealtime() + FAILED_PAUSE_MS
         }
     }
 

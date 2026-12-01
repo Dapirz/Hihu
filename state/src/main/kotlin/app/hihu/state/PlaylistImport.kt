@@ -1,6 +1,7 @@
 package app.hihu.state
 
 import android.util.Log
+import java.io.IOException
 import app.hihu.music.ContentUnavailable
 import app.hihu.music.ForeignPlaylists
 import app.hihu.music.ForeignTrack
@@ -219,7 +220,18 @@ class PlaylistImport(
         throw e
     } catch (e: Exception) {
         delay(RETRY_MS)
-        search.matchSong(track)
+        try {
+            search.matchSong(track)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            // The network is gone: the whole import fails, and nothing half done is saved.
+            throw e
+        } catch (e: Exception) {
+            // Anything else is this one song: it is named among those not found, and the rest go on.
+            Log.w(TAG, "import: cannot look for one song", e)
+            null
+        }
     }
 
     private companion object {

@@ -1,5 +1,6 @@
 package app.hihu.views.shared
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -98,6 +99,13 @@ fun rememberCoverColors(uri: String?): CoverColors {
 }
 
 /**
+ * Lets go of the covers kept in memory when Android asks the app to use less, from
+ * `onTrimMemory`: all of them once Hihu is out of sight, the older half while it still shows.
+ * They are read again as they are next drawn.
+ */
+fun trimCovers(level: Int) = Covers.trim(level)
+
+/**
  * The process-wide cover cache, bounded by bytes so a long scroll of search results cannot grow
  * it without limit. A miss is remembered too, so files without art are not re-read, but an image
  * URL that could not be fetched is tried again next time, since that is usually the network.
@@ -129,6 +137,19 @@ private object Covers {
     fun cached(uri: String, px: Int): ImageBitmap? = bitmaps.get(key(uri, px))?.bitmap?.asImageBitmap()
 
     fun cachedColor(uri: String): Int? = colors.get(uri)?.argb
+
+    fun trim(level: Int) {
+        when (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            true -> {
+                bitmaps.evictAll()
+                fetched.evictAll()
+            }
+            false -> {
+                bitmaps.trimToSize(bitmaps.size() / 2)
+                fetched.evictAll()
+            }
+        }
+    }
 
     suspend fun load(context: Context, uri: String, px: Int): Bitmap? {
         val key = key(uri, px)

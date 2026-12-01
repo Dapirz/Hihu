@@ -10,7 +10,6 @@
     <string name="sort_title">Title</string>
     <string name="sort_artist">Artist</string>
     <string name="sort_count">Most songs</string>
-    <string name="playlist_add_anyway">Add anyway</string>
     <string name="playlist_skip_repeats">Skip the repeats</string>
     <plurals name="playlist_count">
         <item quantity="one">%d playlist</item>

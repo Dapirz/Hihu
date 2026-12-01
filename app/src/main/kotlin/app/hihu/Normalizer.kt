@@ -1,5 +1,6 @@
 package app.hihu
 
+import android.os.SystemClock
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -68,7 +69,7 @@ class Normalizer(
     fun prefetch(uri: String) {
         if (known.contains(uri)) return
         val failed = failedAt[uri]
-        if (failed != null && System.currentTimeMillis() - failed < RETRY_MS) return
+        if (failed != null && SystemClock.elapsedRealtime() - failed < RETRY_MS) return
         if (!asked.add(uri)) return
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { source.loudnessDb(uri) } }
@@ -82,7 +83,7 @@ class Normalizer(
                 // No figure: full volume for it, not the volume of the song before.
                 result.isSuccess -> noFigure += uri
                 else -> {
-                    failedAt[uri] = System.currentTimeMillis()
+                    failedAt[uri] = SystemClock.elapsedRealtime()
                     asked.remove(uri)
                 }
             }

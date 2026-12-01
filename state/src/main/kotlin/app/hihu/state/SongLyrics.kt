@@ -169,11 +169,12 @@ class SongLyrics(
         return song.copy(durationMs = known)
     }
 
-    private companion object {
-        const val LENGTH_WAIT_MS = 5_000L
-        const val TAG = "Hihu"
-        const val MAX_CACHED = 50
+    companion object {
+        /** How far the synced lines can be moved, earlier or later. */
         const val MAX_OFFSET_MS = 30_000L
-        const val SAVE_DELAY_MS = 1_000L
+        private const val LENGTH_WAIT_MS = 5_000L
+        private const val TAG = "Hihu"
+        private const val MAX_CACHED = 50
+        private const val SAVE_DELAY_MS = 1_000L
     }
 }

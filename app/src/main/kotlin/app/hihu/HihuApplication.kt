@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentName
 import android.net.ConnectivityManager
 import android.app.Activity
+import app.hihu.views.shared.trimCovers
 import android.os.Bundle
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -205,6 +206,11 @@ class HihuApplication : Application() {
                 scope.launch { likedDownloads.onUnmetered() }
             }
         })
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        trimCovers(level)
     }
 
     private fun versionName(): String =

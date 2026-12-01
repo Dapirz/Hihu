@@ -9,7 +9,6 @@
     <string name="sort_title">Judul</string>
     <string name="sort_artist">Artis</string>
     <string name="sort_count">Lagu terbanyak</string>
-    <string name="playlist_add_anyway">Tetap tambahkan</string>
     <string name="playlist_skip_repeats">Lewati yang dobel</string>
     <plurals name="playlist_count">
         <item quantity="other">%d playlist</item>

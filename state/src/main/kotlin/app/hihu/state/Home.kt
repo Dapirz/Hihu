@@ -1,11 +1,13 @@
 package app.hihu.state
 
+import android.os.SystemClock
 import android.util.Log
 import app.hihu.music.Collection
 import app.hihu.music.MusicFeed
 import java.util.Calendar
 import kotlinx.coroutines.flow.asStateFlow
 import app.hihu.music.MusicRadio
+import app.hihu.music.Page
 import app.hihu.music.Shelf
 import app.hihu.music.Song
 import kotlinx.coroutines.CancellationException
@@ -86,13 +88,23 @@ class Home(
     fun open() {
         val now = pager.state.value
         // A first page that failed, or came empty, is asked for again rather than left so.
-        if (!now.loading && (!now.loaded || now.failed || now.items.isEmpty())) pager.load { feed.home() }
+        if (!now.loading && (!now.loaded || now.failed || now.items.isEmpty())) pager.load(::homePage)
         loadSimilar()
         loadReleases()
     }
 
+    /**
+     * The first page of the home feed. YouTube Music answers a web client it no longer accepts with
+     * an empty page rather than an error, so an empty one is logged as that likely cause.
+     */
+    private suspend fun homePage(): Page<Shelf> = feed.home().also {
+        if (it.items.isEmpty() && it.next == null) {
+            Log.w(TAG, "home: YouTube Music sent an empty home page; InnerTube's client version may be too old")
+        }
+    }
+
     fun refresh() {
-        pager.load { feed.home() }
+        pager.load(::homePage)
         similarSeed = null
         loadSimilar()
         releasesAt = 0L
@@ -101,7 +113,7 @@ class Home(
 
     /** Looks up the newest releases of the artists played most, at most once a day. */
     private fun loadReleases() {
-        if (System.currentTimeMillis() - releasesAt < RELEASES_EVERY_MS || releasesJob?.isActive == true) return
+        if (releasesAt != 0L && SystemClock.elapsedRealtime() - releasesAt < RELEASES_EVERY_MS || releasesJob?.isActive == true) return
         releasesJob = scope.launch {
             try {
                 val artists = history.topArtists(RELEASE_DAYS, RELEASE_ARTISTS)
@@ -114,7 +126,7 @@ class Home(
                     .distinctBy { it.collection.title.trim().lowercase() }
                     .take(ROW_SIZE)
                     .map { it.collection }
-                releasesAt = System.currentTimeMillis()
+                releasesAt = SystemClock.elapsedRealtime()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

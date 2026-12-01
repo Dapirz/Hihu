@@ -56,6 +56,8 @@ fun SignInScreen(account: Account, onDone: () -> Unit, onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
                 WebView(context).apply {
+                    // Google's sign-in page is a script app and keeps its steps in web storage;
+                    // without both it does not load. Only Google's own pages are opened here.
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     CookieManager.getInstance().setAcceptCookie(true)

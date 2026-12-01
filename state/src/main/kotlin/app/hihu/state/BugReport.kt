@@ -1,5 +1,6 @@
 package app.hihu.state
 
+import java.util.concurrent.TimeUnit
 import android.os.Build
 import android.os.Process
 import android.util.Log
@@ -42,7 +43,8 @@ class BugReport(private val version: String, private val scope: CoroutineScope) 
         val command = arrayOf("logcat", "-d", "-v", "time", "--pid", Process.myPid().toString())
         val process = Runtime.getRuntime().exec(command)
         val lines = process.inputStream.bufferedReader().use { it.readLines() }
-        process.waitFor()
+        // logcat -d ends on its own; the wait is bounded all the same.
+        if (!process.waitFor(LOG_WAIT_S, TimeUnit.SECONDS)) process.destroy()
         return lines.takeLast(MAX_LINES).joinToString("\n", transform = ::scrub)
     }
 
@@ -60,9 +62,10 @@ class BugReport(private val version: String, private val scope: CoroutineScope) 
     private companion object {
         const val TAG = "Hihu"
         const val MAX_LINES = 500
+        const val LOG_WAIT_S = 5L
         val URL = Regex("""(?:https?|file|content)://\S+""")
         val SECRET = Regex("""(?i)\b(cookie|authorization|sapisid|__Secure-[\w-]+|[a-z]*sid|token|key)\s*[=:]\s*\S+""")
-        val HOST = Regex("""\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|be)\b""", RegexOption.IGNORE_CASE)
+        val HOST = Regex("""\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|be|app|tv|me|info|xyz|cloud)\b""", RegexOption.IGNORE_CASE)
         val IPV4 = Regex("""\b\d{1,3}(?:\.\d{1,3}){3}\b""")
         val IPV6 = Regex("""\b[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{0,4}){3,7}\b""")
     }

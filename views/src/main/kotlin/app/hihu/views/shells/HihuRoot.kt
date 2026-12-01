@@ -521,27 +521,21 @@ private fun Dialogs(
         val there = app.playlists.members.value[id].orEmpty()
         val fresh = songs.filter { it.id !in there }
         val repeats = songs.size - fresh.size
+        // A playlist holds each song once, so the repeats cannot go in; the rest can, if there are any.
         AlertDialog(
             onDismissRequest = { setDoubled(null) },
             text = { Text(pluralStringResource(R.plurals.playlist_already_has, repeats, repeats)) },
             confirmButton = {
-                TextButton(onClick = {
-                    app.playlists.add(id, songs)
-                    setDoubled(null)
-                }) { Text(stringResource(R.string.playlist_add_anyway)) }
+                when (fresh.isEmpty()) {
+                    true -> TextButton(onClick = { setDoubled(null) }) { Text(stringResource(R.string.cancel)) }
+                    false -> TextButton(onClick = {
+                        app.playlists.add(id, fresh)
+                        setDoubled(null)
+                    }) { Text(stringResource(R.string.playlist_skip_repeats)) }
+                }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    if (fresh.isNotEmpty()) app.playlists.add(id, fresh)
-                    setDoubled(null)
-                }) {
-                    Text(
-                        when (fresh.isEmpty()) {
-                            true -> stringResource(R.string.cancel)
-                            false -> stringResource(R.string.playlist_skip_repeats)
-                        },
-                    )
-                }
+                if (fresh.isNotEmpty()) TextButton(onClick = { setDoubled(null) }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

@@ -182,7 +182,12 @@ private fun Timing(offsetMs: Long, colors: CoverColors, onShift: (Long) -> Unit,
     val later = stringResource(R.string.lyrics_later_label)
     val reset = stringResource(R.string.lyrics_timing_reset)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { onShift(-STEP_MS) }, modifier = Modifier.semantics { contentDescription = earlier }) {
+        // At the limit the button in that direction would do nothing, so it shows it cannot.
+        TextButton(
+            onClick = { onShift(-STEP_MS) },
+            enabled = offsetMs > -SongLyrics.MAX_OFFSET_MS,
+            modifier = Modifier.semantics { contentDescription = earlier },
+        ) {
             Text(stringResource(R.string.lyrics_earlier), color = colors.content)
         }
         val seconds = String.format(Locale.getDefault(), "%+.1f", offsetMs / 1000.0)
@@ -197,7 +202,11 @@ private fun Timing(offsetMs: Long, colors: CoverColors, onShift: (Long) -> Unit,
                 .clickable(enabled = offsetMs != 0L, onClickLabel = reset, onClick = onReset)
                 .padding(horizontal = m.gapMd, vertical = m.gapSm),
         )
-        TextButton(onClick = { onShift(STEP_MS) }, modifier = Modifier.semantics { contentDescription = later }) {
+        TextButton(
+            onClick = { onShift(STEP_MS) },
+            enabled = offsetMs < SongLyrics.MAX_OFFSET_MS,
+            modifier = Modifier.semantics { contentDescription = later },
+        ) {
             Text(stringResource(R.string.lyrics_later), color = colors.content)
         }
     }
