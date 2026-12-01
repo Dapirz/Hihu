@@ -35,6 +35,7 @@ Early. What works today:
   is coming up
 - hide a song you don't want to hear: it leaves the queue and stays out of radios and Home
 - start a radio from any song, and share a song's YouTube Music link
+- paste a YouTube or YouTube Music link into search to find that song or open that playlist
 - sort favourites, downloads and the files on your phone by date added, title or artist, and
   playlists by date, name or size; Hihu warns before adding a song a playlist already has
 - hold a song to select several, then queue, add to a playlist, download or hide them at once
