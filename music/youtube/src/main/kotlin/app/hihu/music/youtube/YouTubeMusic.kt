@@ -440,6 +440,10 @@ class YouTubeMusic(
     private fun Page<Song>.without(id: String): Page<Song> =
         Page(items.filter { it.id != id }, next?.let { fetch -> suspend { fetch().without(id) } })
 
+    /**
+     * Blocks on the network: called by the player's loading thread as a song opens, never from the
+     * main thread or a coroutine on it.
+     */
     override fun resolve(uri: String): ResolvedStream = resolveIn(uri, quality())
 
     override fun resolveForDownload(uri: String): ResolvedStream = resolveIn(uri, downloadQuality())

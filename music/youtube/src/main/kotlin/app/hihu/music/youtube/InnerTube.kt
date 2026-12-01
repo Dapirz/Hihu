@@ -5,6 +5,7 @@ import com.grack.nanojson.JsonParser
 import com.grack.nanojson.JsonStringWriter
 import com.grack.nanojson.JsonWriter
 import app.hihu.music.SessionExpired
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -99,7 +100,15 @@ internal class InnerTube(
             .end().end()
             .apply(fields)
             .end().done()
-        val json = JsonParser.`object`().from(post("$BASE$endpoint?prettyPrint=false$query", body, client))
+        val url = "$BASE$endpoint?prettyPrint=false$query"
+        // Too many requests, or the server busy for a moment: asked once more after a short wait.
+        val answer = try {
+            post(url, body, client)
+        } catch (e: Busy) {
+            Thread.sleep(BUSY_WAIT_MS)
+            post(url, body, client)
+        }
+        val json = JsonParser.`object`().from(answer)
         json.getObject("responseContext").getString("visitorData", null)?.let { visitor = it }
         return json
     }
@@ -130,6 +139,7 @@ internal class InnerTube(
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             if (code == HttpURLConnection.HTTP_UNAUTHORIZED && cookies() != null) throw SessionExpired("youtube: session refused")
+            if (code == HTTP_TOO_MANY || code >= HttpURLConnection.HTTP_INTERNAL_ERROR) throw Busy(code)
             if (code != HttpURLConnection.HTTP_OK) error("youtube: music API answered HTTP $code")
             return connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
         } finally {
@@ -148,7 +158,12 @@ internal class InnerTube(
         return "SAPISIDHASH ${now}_" + digest.joinToString("") { "%02x".format(it) }
     }
 
+    /** An answer worth asking again for in a moment: rate limited, or a server error. */
+    private class Busy(code: Int) : IOException("youtube: music API answered HTTP $code")
+
     companion object {
+        private const val HTTP_TOO_MANY = 429
+        private const val BUSY_WAIT_MS = 1_500L
         /** The value of cookie [name] in a `Cookie` header, or null. */
         fun cookie(jar: String, name: String): String? = jar.split(';').map { it.trim() }
             .firstOrNull { it.startsWith("$name=") }?.substringAfter('=')?.takeIf { it.isNotEmpty() }
