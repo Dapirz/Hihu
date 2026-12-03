@@ -40,6 +40,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.MessageDigest
 import java.io.IOException
 import java.io.InputStream
 
@@ -106,6 +108,15 @@ fun rememberCoverColors(uri: String?): CoverColors {
 fun trimCovers(level: Int) = Covers.trim(level)
 
 /**
+ * Keeps the cover at [uri] on the phone, so a downloaded song shows it with no network. Covers of
+ * files on the phone need nothing. Throws when the image cannot be fetched.
+ */
+suspend fun keepCover(context: Context, uri: String) = Covers.keep(context, uri)
+
+/** Lets go of the cover kept for [uri], once the last download that showed it is removed. */
+fun forgetCover(context: Context, uri: String) = Covers.forget(context, uri)
+
+/**
  * The process-wide cover cache, bounded by bytes so a long scroll of search results cannot grow
  * it without limit. A miss is remembered too, so files without art are not re-read, but an image
  * URL that could not be fetched is tried again next time, since that is usually the network.
@@ -166,7 +177,7 @@ private object Covers {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     when (remote) {
-                        true -> download(uri, px)
+                        true -> download(context, uri, px)
                         false -> context.contentResolver.loadThumbnail(Uri.parse(uri), Size(px, px), null)
                     }
                 }
@@ -193,9 +204,36 @@ private object Covers {
 
     private fun key(uri: String, px: Int) = "$uri@$px"
 
+    suspend fun keep(context: Context, uri: String) {
+        if (!uri.startsWith("http")) return
+        withContext(Dispatchers.IO) {
+            val file = kept(context, uri)
+            if (file.exists()) return@withContext
+            val bytes = fetched.get(uri) ?: fetch(uri).also { fetched.put(uri, it) }
+            file.parentFile?.mkdirs()
+            // Written aside and then moved, so a cut-off write never looks like a cover.
+            val part = File(file.parentFile, file.name + ".part")
+            part.writeBytes(bytes)
+            if (!part.renameTo(file)) part.delete()
+        }
+    }
+
+    fun forget(context: Context, uri: String) {
+        if (uri.startsWith("http")) kept(context, uri).delete()
+    }
+
+    /** Where the cover of [uri] is kept on the phone: named by a digest, never by the address. */
+    private fun kept(context: Context, uri: String): File {
+        val digest = MessageDigest.getInstance("SHA-1").digest(uri.toByteArray()).joinToString("") { "%02x".format(it) }
+        return File(File(context.filesDir, KEPT_FOLDER), digest)
+    }
+
     /** Fetches an image URL and decodes it no larger than needed for [px]. */
-    private fun download(url: String, px: Int): Bitmap? {
-        val bytes = fetched.get(url) ?: fetch(url).also { fetched.put(url, it) }
+    private fun download(context: Context, url: String, px: Int): Bitmap? {
+        // A cover kept for a download comes from the phone, network or not.
+        val bytes = fetched.get(url)
+            ?: kept(context, url).takeIf { it.exists() }?.readBytes()
+            ?: fetch(url).also { fetched.put(url, it) }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
@@ -239,5 +277,6 @@ private object Covers {
     private const val BUFFER_BYTES = 16 * 1024
     private const val MAX_IMAGE_BYTES = 8 * 1024 * 1024
     private const val MAX_FETCHED_BYTES = 4 * 1024 * 1024
+    private const val KEPT_FOLDER = "covers"
     private val HTTP_SUCCESS = 200..299
 }

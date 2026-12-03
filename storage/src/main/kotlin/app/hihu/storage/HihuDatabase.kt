@@ -43,7 +43,7 @@ class HihuDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VER
 
     private companion object {
         const val NAME = "hihu.db"
-        const val VERSION = 7
+        const val VERSION = 8
 
         val SCHEMA = listOf(
             """
@@ -159,6 +159,27 @@ class HihuDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VER
                     subtitle TEXT,
                     artwork TEXT,
                     played_at INTEGER NOT NULL
+                )
+                """,
+            ),
+            8 to listOf(
+                // The lyrics of downloaded songs, so they show offline. Both texts null: the song
+                // has none. Synced lines are "milliseconds<TAB>text", one per line.
+                """
+                CREATE TABLE saved_lyrics (
+                    song_id TEXT PRIMARY KEY,
+                    synced TEXT,
+                    plain TEXT,
+                    source TEXT,
+                    saved_at INTEGER NOT NULL
+                )
+                """,
+                // Where a long track was left, so it carries on from there when played again.
+                """
+                CREATE TABLE resume_positions (
+                    song_id TEXT PRIMARY KEY,
+                    position_ms INTEGER NOT NULL,
+                    saved_at INTEGER NOT NULL
                 )
                 """,
             ),

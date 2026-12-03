@@ -1,5 +1,8 @@
 package app.hihu.views.screens
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +70,9 @@ fun PlaylistScreen(
     onBack: () -> Unit,
     /** Called when songs of this playlist start playing, for Home's "Played lately". */
     onPlayed: () -> Unit = {},
+    /** Whether this playlist is kept downloaded in full, songs added later included. */
+    kept: Boolean = false,
+    onKeep: (Boolean) -> Unit = {},
 ) {
     val m = HihuTheme.metrics
     val all by playlists.all.collectAsStateWithLifecycle()
@@ -95,6 +101,19 @@ fun PlaylistScreen(
                             actions.download(songs.orEmpty())
                         }
                     }
+                    // A switch in the menu: marked, songs added later are downloaded on Wi-Fi too.
+                    val keptState = stringResource(if (kept) R.string.state_on else R.string.state_off)
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.keep_downloaded)) },
+                        trailingIcon = {
+                            if (kept) Icon(painterResource(Icons.check), contentDescription = null, Modifier.size(m.iconMd))
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onKeep(!kept)
+                        },
+                        modifier = Modifier.semantics { stateDescription = keptState },
+                    )
                     MenuItem(R.string.playlist_rename) {
                         menuOpen = false
                         renaming = true

@@ -5,6 +5,10 @@ import android.content.ComponentName
 import android.net.ConnectivityManager
 import android.app.Activity
 import app.hihu.views.shared.trimCovers
+import app.hihu.views.shared.keepCover
+import app.hihu.views.shared.forgetCover
+import app.hihu.state.DownloadExtras
+import app.hihu.state.KeptPlaylists
 import android.os.Bundle
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -130,7 +134,17 @@ class HihuApplication : Application() {
             favorites = favorites::all,
             unmetered = { !connectivity.isActiveNetworkMetered },
         )
-        watchUnmetered(connectivity, likedDownloads)
+        val keptPlaylists = KeptPlaylists(
+            playlists = playlists,
+            downloads = downloads,
+            preferences = preferences,
+            unmetered = { !connectivity.isActiveNetworkMetered },
+            scope = scope,
+        )
+        watchUnmetered(connectivity) {
+            likedDownloads.onUnmetered()
+            keptPlaylists.onUnmetered()
+        }
         watchVisible()
         state = AppState(
             navigator = Navigator(Destination.Home),
@@ -159,6 +173,15 @@ class HihuApplication : Application() {
             account = account,
         )
         followAccount(account)
+        // A download keeps its cover and lyrics too, each when its setting is on.
+        DownloadExtras(
+            downloads = downloads,
+            lyrics = state.lyrics,
+            preferences = preferences,
+            keepCover = { keepCover(this, it) },
+            forgetCover = { forgetCover(this, it) },
+            scope = scope,
+        )
     }
 
     /**
@@ -196,14 +219,14 @@ class HihuApplication : Application() {
     }
 
     /** Tells [likedDownloads] whenever a network that costs nothing per byte, like Wi-Fi, connects. */
-    private fun watchUnmetered(connectivity: ConnectivityManager, likedDownloads: LikedDownloads) {
+    private fun watchUnmetered(connectivity: ConnectivityManager, onUnmetered: suspend () -> Unit) {
         val unmetered = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
             .build()
         connectivity.registerNetworkCallback(unmetered, object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                scope.launch { likedDownloads.onUnmetered() }
+                scope.launch { onUnmetered() }
             }
         })
     }

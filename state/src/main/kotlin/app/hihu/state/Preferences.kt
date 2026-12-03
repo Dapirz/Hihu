@@ -116,6 +116,43 @@ class Preferences(context: Context) {
     }
 
     /** Downloading hearted songs on mobile data too, not only on Wi-Fi. Off by default. */
+    private val _keptPlaylists = MutableStateFlow(readKept())
+
+    /** The playlists kept downloaded in full, by id. */
+    val keptPlaylists: StateFlow<Set<Long>> = _keptPlaylists.asStateFlow()
+
+    fun setKept(id: Long, kept: Boolean) {
+        val now = when (kept) {
+            true -> _keptPlaylists.value + id
+            false -> _keptPlaylists.value - id
+        }
+        _keptPlaylists.value = now
+        prefs.edit().putStringSet(KEY_KEPT_PLAYLISTS, now.mapTo(HashSet(), Long::toString)).apply()
+    }
+
+    private fun readKept(): Set<Long> =
+        prefs.getStringSet(KEY_KEPT_PLAYLISTS, emptySet()).orEmpty().mapNotNullTo(HashSet()) { it.toLongOrNull() }
+
+    private val _downloadCovers = MutableStateFlow(prefs.getBoolean(KEY_DOWNLOAD_COVERS, true))
+
+    /** Whether a download keeps the song's cover on the phone too, for offline. */
+    val downloadCovers: StateFlow<Boolean> = _downloadCovers.asStateFlow()
+
+    fun setDownloadCovers(value: Boolean) {
+        _downloadCovers.value = value
+        prefs.edit().putBoolean(KEY_DOWNLOAD_COVERS, value).apply()
+    }
+
+    private val _downloadLyrics = MutableStateFlow(prefs.getBoolean(KEY_DOWNLOAD_LYRICS, true))
+
+    /** Whether a download keeps the song's lyrics on the phone too, for offline. */
+    val downloadLyrics: StateFlow<Boolean> = _downloadLyrics.asStateFlow()
+
+    fun setDownloadLyrics(value: Boolean) {
+        _downloadLyrics.value = value
+        prefs.edit().putBoolean(KEY_DOWNLOAD_LYRICS, value).apply()
+    }
+
     private val _downloadLikesMobile = MutableStateFlow(prefs.getBoolean(KEY_DOWNLOAD_LIKES_MOBILE, false))
     val downloadLikesMobile: StateFlow<Boolean> = _downloadLikesMobile.asStateFlow()
 
@@ -185,6 +222,9 @@ class Preferences(context: Context) {
         const val KEY_LYRICS_SIZE = "lyrics_size"
         const val KEY_DOWNLOAD_LIKES = "download_likes"
         const val KEY_DOWNLOAD_LIKES_MOBILE = "download_likes_mobile"
+        const val KEY_DOWNLOAD_COVERS = "download_covers"
+        const val KEY_KEPT_PLAYLISTS = "kept_playlists"
+        const val KEY_DOWNLOAD_LYRICS = "download_lyrics"
         const val KEY_PENDING_DOWNLOADS = "pending_like_downloads"
         const val KEY_RESUME_ON_CONNECT = "resume_on_connect"
     }

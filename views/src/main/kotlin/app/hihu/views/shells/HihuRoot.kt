@@ -261,6 +261,7 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
     // read it, each on its own, so the screens under them are not redrawn with every tick.
     val still = remember(app.playback) { app.playback.state.map { it.copy(positionMs = 0) }.distinctUntilChanged() }
     val now by still.collectAsStateWithLifecycle(app.playback.state.value.copy(positionMs = 0))
+    val keptPlaylists by app.preferences.keptPlaylists.collectAsStateWithLifecycle()
     // Each screen keeps what it saves, like how far its list is scrolled, while another covers it.
     val saved = rememberSaveableStateHolder()
     val openSettings = { navigator.push(Destination.Settings) }
@@ -406,6 +407,8 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                                 contentPadding = padding,
                                 onBack = { navigator.pop() },
                                 onPlayed = { app.recentSources.recordLocal(current.id) },
+                                kept = current.id in keptPlaylists,
+                                onKeep = { app.preferences.setKept(current.id, it) },
                             )
                             else -> Unit
                         }

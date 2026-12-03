@@ -100,13 +100,15 @@ class Playlists(private val store: Store, private val scope: CoroutineScope) {
     }
 
     private suspend fun reload(id: Long) {
-        val songs = store.run { db ->
-            db.rawQuery(
-                "SELECT $SONG_COLUMNS FROM playlist_songs p JOIN songs s ON s.id = p.song_id WHERE p.playlist_id = ? ORDER BY p.position",
-                arrayOf(id.toString()),
-            ).all { it.readSong() }
-        }
-        contents.value += id to songs
+        contents.value += id to songsOf(id)
+    }
+
+    /** The songs of playlist [id], in order, read from the database; empty for one that is gone. */
+    suspend fun songsOf(id: Long): List<Song> = store.run { db ->
+        db.rawQuery(
+            "SELECT $SONG_COLUMNS FROM playlist_songs p JOIN songs s ON s.id = p.song_id WHERE p.playlist_id = ? ORDER BY p.position",
+            arrayOf(id.toString()),
+        ).all { it.readSong() }
     }
 
     private suspend fun reloadAll() {

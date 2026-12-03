@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import android.util.LruCache
+import app.hihu.music.LyricLine
 import app.hihu.music.Lyrics
 import app.hihu.music.LyricsProvider
 import app.hihu.music.Song
@@ -144,6 +145,12 @@ class SongLyrics(
                 _state.value = _state.value.copy(offsetMs = offset)
                 return@launch
             }
+            // Kept with a download: shown from the phone, with or without a network.
+            savedOf(song.id)?.let { found ->
+                cache.put(song.id, found)
+                _state.value = LyricsState(song.id, found.lyrics, missing = found.lyrics == null, offsetMs = offset)
+                return@launch
+            }
             try {
                 val lyrics = source.lyrics(withLength(song))
                 cache.put(song.id, Found(lyrics))
@@ -155,6 +162,53 @@ class SongLyrics(
                 _state.value = LyricsState(song.id, failed = true, offsetMs = offset)
             }
         }
+    }
+
+    /**
+     * Fetches and keeps the lyrics of [song] on the phone, for a download to show offline; a song
+     * found to have none is kept as having none. Throws when the providers cannot be reached.
+     */
+    suspend fun keep(song: Song) {
+        if (savedOf(song.id) != null) return
+        val lyrics = source.lyrics(song)
+        store.run { db ->
+            db.insertWithOnConflict(
+                "saved_lyrics",
+                null,
+                ContentValues().apply {
+                    put("song_id", song.id)
+                    put("synced", lyrics?.synced?.joinToString("\n") { "${it.timeMs}\t${it.text.replace('\n', ' ')}" })
+                    put("plain", lyrics?.plain)
+                    put("source", lyrics?.source)
+                    put("saved_at", System.currentTimeMillis())
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+    }
+
+    /** Lets go of the kept lyrics of the song [songId], once its download is removed. */
+    suspend fun forget(songId: String) {
+        store.run { db -> db.delete("saved_lyrics", "song_id = ?", arrayOf(songId)) }
+    }
+
+    /** The lyrics kept for [songId], none found included, or null when nothing is kept. */
+    private suspend fun savedOf(songId: String): Found? = try {
+        store.run { db ->
+            db.rawQuery("SELECT synced, plain, source FROM saved_lyrics WHERE song_id = ?", arrayOf(songId)).all { row ->
+                val synced = row.getString(0)?.lineSequence()?.mapNotNull { line ->
+                    val tab = line.indexOf('\t')
+                    if (tab < 0) return@mapNotNull null
+                    line.substring(0, tab).toLongOrNull()?.let { LyricLine(it, line.substring(tab + 1)) }
+                }?.toList()?.takeIf { it.isNotEmpty() }
+                val plain = row.getString(1)
+                Found(if (synced == null && plain == null) null else Lyrics(synced, plain, row.getString(2).orEmpty()))
+            }.firstOrNull()
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     /**

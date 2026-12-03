@@ -102,6 +102,8 @@ fun SettingsScreen(
     val qualityDownload by preferences.qualityDownload.collectAsStateWithLifecycle()
     val downloadLikes by preferences.downloadLikes.collectAsStateWithLifecycle()
     val downloadLikesMobile by preferences.downloadLikesMobile.collectAsStateWithLifecycle()
+    val downloadCovers by preferences.downloadCovers.collectAsStateWithLifecycle()
+    val downloadLyrics by preferences.downloadLyrics.collectAsStateWithLifecycle()
     val palette by preferences.palette.collectAsStateWithLifecycle()
     val black by preferences.black.collectAsStateWithLifecycle()
     val normalize by preferences.normalize.collectAsStateWithLifecycle()
@@ -231,6 +233,19 @@ fun SettingsScreen(
                 HiddenSection(hidden)
                 CardDivider()
                 DownloadsSection(downloads)
+                SubHeading(R.string.download_extras)
+                Toggle(
+                    title = R.string.download_covers,
+                    detail = R.string.download_covers_detail,
+                    checked = downloadCovers,
+                    onChange = preferences::setDownloadCovers,
+                )
+                Toggle(
+                    title = R.string.download_lyrics,
+                    detail = R.string.download_lyrics_detail,
+                    checked = downloadLyrics,
+                    onChange = preferences::setDownloadLyrics,
+                )
                 Toggle(
                     title = R.string.download_likes,
                     detail = R.string.download_likes_detail,
