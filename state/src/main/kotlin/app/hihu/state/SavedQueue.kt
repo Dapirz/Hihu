@@ -39,6 +39,31 @@ class SavedQueue(private val store: Store) {
         db.putState(KEY_POSITION, positionMs)
     }
 
+    /** Where each long track was left, by song id. */
+    suspend fun resumePositions(): Map<String, Long> = store.run { db ->
+        db.rawQuery("SELECT song_id, position_ms FROM resume_positions", null).all { it.getString(0) to it.getLong(1) }.toMap()
+    }
+
+    /** Keeps where the track [songId] was left, and only the [keep] most recent such places. */
+    suspend fun keepResume(songId: String, positionMs: Long, keep: Int) = store.transaction { db ->
+        db.insertWithOnConflict(
+            "resume_positions",
+            null,
+            ContentValues().apply {
+                put("song_id", songId)
+                put("position_ms", positionMs)
+                put("saved_at", System.currentTimeMillis())
+            },
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+        db.execSQL(
+            "DELETE FROM resume_positions WHERE song_id NOT IN " +
+                "(SELECT song_id FROM resume_positions ORDER BY saved_at DESC LIMIT $keep)",
+        )
+    }
+
+    suspend fun forgetResume(songId: String) = store.run { db -> db.delete("resume_positions", "song_id = ?", arrayOf(songId)) }
+
     /** The saved queue, or null when there is none. */
     suspend fun load(): QueueSnapshot? = store.run { db ->
         val songs = db.rawQuery("SELECT $SONG_COLUMNS FROM queue q JOIN songs s ON s.id = q.song_id ORDER BY q.position", null)

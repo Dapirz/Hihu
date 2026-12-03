@@ -115,6 +115,42 @@ class Playback(
     private var pairing: Job? = null
     private var pairingId: String? = null
 
+    /** Where each long track was left, by song id; read once at start, written as it changes. */
+    private val resumeAt = HashMap<String, Long>()
+
+    /** The length of the track the player knows best, as (song id, milliseconds). */
+    private var knownLength: Pair<String, Long>? = null
+
+    init {
+        scope.launch {
+            val kept = runCatching { saved.resumePositions() }.getOrDefault(emptyMap())
+            kept.forEach { (id, at) -> resumeAt.putIfAbsent(id, at) }
+        }
+    }
+
+    /**
+     * Keeps where the track [id] was left at [positionMs], if it is longer than [LONG_TRACK_MS]
+     * and was left past its start and before its end; at its end it is forgotten instead.
+     */
+    private fun rememberResume(id: String, positionMs: Long) {
+        val length = knownLength?.takeIf { it.first == id }?.second ?: return
+        if (length < LONG_TRACK_MS) return
+        if (positionMs >= length - RESUME_MARGIN_MS) return forgetResume(id)
+        if (positionMs < RESUME_MARGIN_MS) return
+        resumeAt[id] = positionMs
+        scope.launch {
+            runCatching { saved.keepResume(id, positionMs, RESUME_KEEP) }
+                .onFailure { Log.w(TAG, "playback: cannot keep where a long track was left", it) }
+        }
+    }
+
+    private fun forgetResume(id: String) {
+        if (resumeAt.remove(id) == null) return
+        scope.launch {
+            runCatching { saved.forgetResume(id) }
+        }
+    }
+
     /** Counts the times the queue was replaced, so a radio can tell when it is no longer playing. */
     var generation: Int = 0
         private set
@@ -124,6 +160,25 @@ class Playback(
         // a swap of the same item for its album version does not.
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) lastStarted = null
+            // A long track picked up again carries on where it was left. Not on a repeat, and not
+            // when the queue itself was set, which brings its own position.
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
+            val id = mediaItem?.mediaId ?: return
+            val at = resumeAt[id] ?: return
+            context.mainExecutor.execute {
+                val c = controller ?: return@execute
+                if (c.currentMediaItem?.mediaId == id && c.currentPosition < at) c.seekTo(at)
+            }
+        }
+
+        // The track left behind: kept where it was if it is long, forgotten if it played to its end.
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex) return
+            val id = oldPosition.mediaItem?.mediaId ?: return
+            when (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+                true -> forgetResume(id)
+                false -> rememberResume(id, oldPosition.positionMs)
+            }
         }
 
         override fun onEvents(player: Player, events: Player.Events) {
@@ -138,6 +193,9 @@ class Playback(
             sync()
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || events.contains(Player.EVENT_IS_PLAYING_CHANGED)) {
                 savePosition()
+            }
+            if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !player.isPlaying) {
+                player.currentMediaItem?.mediaId?.let { rememberResume(it, player.currentPosition) }
             }
             if (events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED) || events.contains(Player.EVENT_REPEAT_MODE_CHANGED)) {
                 saveModes()
@@ -210,6 +268,7 @@ class Playback(
         val c = controller
         if (c != null && keepsPlaying(c)) return
         savePosition()
+        c?.currentMediaItem?.mediaId?.let { rememberResume(it, c.currentPosition) }
         restoring?.cancel()
         c?.removeListener(listener)
         pending?.let(MediaController::releaseFuture)
@@ -540,6 +599,7 @@ class Playback(
     private fun sync() {
         val c = controller ?: return
         val song = c.currentMediaItem?.let(::toSong)
+        if (song != null && c.duration > 0) knownLength = song.id to c.duration
         _state.value = NowPlaying(
             song = song,
             index = c.currentMediaItemIndex.takeIf { song != null } ?: -1,
@@ -636,6 +696,10 @@ class Playback(
         const val TICK_MS = 500L
         const val SAVE_DELAY_MS = 500L
         const val RECONNECT_MS = 2_000L
+        /** Tracks at least this long carry on where they were left. */
+        const val LONG_TRACK_MS = 20 * 60_000L
+        const val RESUME_MARGIN_MS = 30_000L
+        const val RESUME_KEEP = 50
         /** How long a music video waits for its album version before it plays as it is. */
         const val SWAP_PATIENCE_MS = 4_000L
     }
