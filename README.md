@@ -10,7 +10,7 @@ off costs less battery.
   <img src="docs/screenshots/home.png" width="19%" alt="Home">
   <img src="docs/screenshots/player.png" width="19%" alt="Player">
   <img src="docs/screenshots/lyrics.png" width="19%" alt="Synced lyrics">
-  <img src="docs/screenshots/queue.png" width="19%" alt="Queue with a radio">
+  <img src="docs/screenshots/queue.png" width="19%" alt="Queue">
   <img src="docs/screenshots/explore.png" width="19%" alt="Explore">
 </p>
 
@@ -35,7 +35,8 @@ Early. What works today:
   is coming up
 - hide a song you don't want to hear: it leaves the queue and stays out of radios and Home
 - start a radio from any song, and share a song's YouTube Music link
-- paste a YouTube or YouTube Music link into search to find that song or open that playlist
+- paste a YouTube or YouTube Music link into search to find that song or open that playlist,
+  or search YouTube Music's playlists by name
 - sort favourites, downloads and the files on your phone by date added, title or artist, and
   playlists by date, name or size; Hihu warns before adding a song a playlist already has
 - hold a song to select several, then queue, add to a playlist, download or hide them at once
@@ -51,7 +52,10 @@ Early. What works today:
   what is trending in your country, from YouTube Music's charts
 - download songs from YouTube Music and play them with no connection, in a quality of their
   own; optionally, every song you heart is downloaded, over Wi-Fi only or on mobile data too.
-  Downloads stay inside Hihu and are listed in the library and in settings
+  Downloads stay inside Hihu and are listed in the library and in settings. A downloaded song
+  keeps its cover and lyrics for offline too, each switchable in settings, and a playlist can be
+  kept downloaded, so songs added to it later download on Wi-Fi as well
+- long tracks, like hour-long mixes, carry on where you left them when you play them again
 - synced lyrics that follow the song, from YouTube Music, timed to the very recording, or else
   from LRCLIB; tap a line to jump to it, move the timing, and make the text larger or smaller
 - even out volume (off by default): songs mastered louder than YouTube's usual level are
