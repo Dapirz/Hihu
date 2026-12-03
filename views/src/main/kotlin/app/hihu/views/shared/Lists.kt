@@ -123,7 +123,11 @@ fun SongList(
 ) {
     val m = HihuTheme.metrics
     val list = rememberLazyListState(
-        initialFirstVisibleItemIndex = (initialIndex ?: 0).coerceAtLeast(0) + if (header != null) 1 else 0,
+        // From the top, header included, unless a row was asked for; then past the header to it.
+        initialFirstVisibleItemIndex = when (initialIndex) {
+            null -> 0
+            else -> initialIndex.coerceAtLeast(0) + if (header != null) 1 else 0
+        },
     )
     var chosen by rememberSaveable { mutableStateOf(listOf<String>()) }
     val choosing = selectionBar != null && chosen.isNotEmpty()
