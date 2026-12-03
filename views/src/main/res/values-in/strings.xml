@@ -238,6 +238,13 @@
     <string name="download_likes">Download lagu yang disukai</string>
     <string name="download_likes_detail">Lagu yang kamu beri hati otomatis di-download. Tanpa data seluler, lagu yang disukai saat pakai data seluler di-download nanti saat Wi-Fi tersambung.</string>
     <string name="download_likes_mobile">Juga lewat data seluler</string>
+    <string name="download_extras">Ikut diunduh</string>
+    <string name="keep_downloaded">Selalu diunduh</string>
+    <string name="download_covers">Cover</string>
+    <string name="download_covers_detail">Lagu yang diunduh tetap menampilkan cover saat offline.</string>
+    <string name="download_lyrics">Lirik</string>
+    <string name="download_lyrics_detail">Lagu yang diunduh tetap menampilkan lirik saat offline, termasuk lirik sinkron.</string>
+    <string name="kind_playlists">Playlist</string>
     <string name="download_likes_mobile_detail">Langsung di-download walaupun sedang pakai data seluler. Bisa memakan kuota.</string>
     <string name="quality_download">Kualitas download</string>
     <string name="share_song">Bagikan</string>

@@ -1,7 +1,7 @@
 package app.hihu.music
 
 /** What a search looks for. Songs and videos play directly; albums and artists open a list. */
-enum class SearchKind { Songs, Videos, Albums, Artists }
+enum class SearchKind { Songs, Videos, Albums, Artists, Playlists }
 
 /** One search hit: a song to play, or an album or artist to open. */
 sealed interface SearchResult {

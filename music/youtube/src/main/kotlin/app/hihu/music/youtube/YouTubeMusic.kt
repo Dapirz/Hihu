@@ -229,10 +229,20 @@ class YouTubeMusic(
             SearchKind.Videos -> YoutubeSearchQueryHandlerFactory.MUSIC_VIDEOS
             SearchKind.Albums -> YoutubeSearchQueryHandlerFactory.MUSIC_ALBUMS
             SearchKind.Artists -> YoutubeSearchQueryHandlerFactory.MUSIC_ARTISTS
+            SearchKind.Playlists -> YoutubeSearchQueryHandlerFactory.MUSIC_PLAYLISTS
         }
         val extractor = service.getSearchExtractor(query, listOf(filter), "")
         extractor.fetchPage()
-        page(extractor.initialPage, { io { extractor.getPage(it) } }) { item -> toResult(item)?.also { noteKind(it, kind) } }
+        page(extractor.initialPage, { io { extractor.getPage(it) } }) { item ->
+            toResult(item)?.let { asKind(it, kind) }?.also { noteKind(it, kind) }
+        }
+    }
+
+    /** A playlist found by a playlist search, which [toResult] would take for an album. */
+    private fun asKind(result: SearchResult, kind: SearchKind): SearchResult = when {
+        kind == SearchKind.Playlists && result is SearchResult.Group && result.collection.kind == CollectionKind.Album ->
+            SearchResult.Group(result.collection.copy(kind = CollectionKind.Playlist))
+        else -> result
     }
 
     /** Notes that a song search finds songs and a video search finds music videos. */

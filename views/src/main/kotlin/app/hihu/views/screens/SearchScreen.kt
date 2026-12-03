@@ -193,6 +193,7 @@ private fun KindChips(selected: SearchKind, onSelect: (SearchKind) -> Unit) {
                 SearchKind.Videos -> R.string.kind_videos
                 SearchKind.Albums -> R.string.kind_albums
                 SearchKind.Artists -> R.string.kind_artists
+                SearchKind.Playlists -> R.string.kind_playlists
             }
             FilterChip(
                 selected = kind == selected,
