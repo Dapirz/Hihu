@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -157,7 +158,7 @@ fun PlayerScreen(
                 VersionButton(now, playback)
                 // A short window has no room for a row under the controls; lyrics and queue stay up here.
                 if (m.compact) {
-                    LyricsButton(showLyrics, colors) { showLyrics = !showLyrics }
+                    if (!now.live) LyricsButton(showLyrics, colors) { showLyrics = !showLyrics }
                     QueueButton(onQueue)
                 }
                 SongMenu(now)
@@ -166,7 +167,8 @@ fun PlayerScreen(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val stage: @Composable (Modifier) -> Unit = { modifier ->
                     BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        when (showLyrics) {
+                        // A broadcast has no lyrics to follow.
+                        when (showLyrics && !now.live) {
                             true -> LyricsPane(lyrics, preferences, now, colors, onSeek = playback::seekTo)
                             false -> {
                                 val side = minOf(maxWidth, maxHeight, m.playerArtworkMax)
@@ -195,11 +197,14 @@ fun PlayerScreen(
                         }
                         FavoriteButton(now)
                     }
-                    SeekBar(now, colors, onSeek = playback::seekTo)
+                    when (now.live) {
+                        true -> LiveLabel(colors)
+                        false -> SeekBar(now, colors, onSeek = playback::seekTo)
+                    }
                     Transport(now, playback, colors)
                     if (!m.compact) {
                         Row(Modifier.fillMaxWidth().padding(bottom = m.gapLg), verticalAlignment = Alignment.CenterVertically) {
-                            LyricsButton(showLyrics, colors) { showLyrics = !showLyrics }
+                            if (!now.live) LyricsButton(showLyrics, colors) { showLyrics = !showLyrics }
                             Box(Modifier.weight(1f))
                             QueueButton(onQueue)
                         }
@@ -221,6 +226,24 @@ fun PlayerScreen(
                 }
             }
         }
+    }
+}
+
+/** In place of the seek bar while a live broadcast plays: it has no length to move along. */
+@Composable
+private fun LiveLabel(colors: CoverColors) {
+    val m = HihuTheme.metrics
+    // A tag in the cover's own colours, which stays readable on any cover.
+    Row(Modifier.fillMaxWidth().padding(top = if (m.compact) m.gapXs else m.gapXl, bottom = m.gapSm)) {
+        Text(
+            stringResource(R.string.live),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = colors.base,
+            modifier = Modifier
+                .background(colors.content, RoundedCornerShape(m.radiusSm))
+                .padding(horizontal = m.gapSm, vertical = m.gapXs),
+        )
     }
 }
 
@@ -370,7 +393,8 @@ private fun SongMenu(now: NowPlaying) {
                 actions.pickPlaylist(listOf(song))
             }
             ShareItem(song) { open = false }
-            DownloadItems(song) { open = false }
+            // A broadcast cannot be kept: it has no end to download up to.
+            if (!now.live) DownloadItems(song) { open = false }
             HideItem(song) { open = false }
         }
     }

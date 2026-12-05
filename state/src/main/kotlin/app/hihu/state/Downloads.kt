@@ -67,13 +67,14 @@ class Downloads(private val engine: DownloadEngine, private val store: Store, pr
     /** Whether [song] is downloaded in full, so it plays with no network. */
     fun isDone(song: Song): Boolean = engine.progress.value[song.id]?.status == DownloadStatus.Done
 
-    fun supports(song: Song) = engine.supports(song)
+    /** Whether [song] can be downloaded: a live broadcast has no end to download up to. */
+    fun supports(song: Song) = !song.live && engine.supports(song)
 
     /** Downloads the songs that can be, skipping the ones already saved; a failed one starts again. */
     fun download(songs: List<Song>) {
         val saved = _songs.value.mapTo(HashSet(), Song::id)
         val failed = engine.progress.value.filterValues { it.status == DownloadStatus.Failed }.keys
-        val fresh = songs.filter { engine.supports(it) && (it.id !in saved || it.id in failed) }
+        val fresh = songs.filter { supports(it) && (it.id !in saved || it.id in failed) }
         if (fresh.isEmpty()) return
         scope.launch {
             store.transaction { db ->

@@ -251,6 +251,7 @@
     <string name="download_likes_mobile">On mobile data too</string>
     <string name="download_extras">Also download</string>
     <string name="keep_downloaded">Keep downloaded</string>
+    <string name="live">LIVE</string>
     <string name="download_covers">Covers</string>
     <string name="download_covers_detail">A downloaded song shows its cover offline too.</string>
     <string name="download_lyrics">Lyrics</string>

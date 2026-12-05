@@ -285,9 +285,11 @@ fun SongRow(
     }
     val playingLabel = stringResource(R.string.playing_now)
     val artist = song.artist ?: stringResource(R.string.unknown_artist)
-    val subtitle = when (song.durationMs > 0) {
-        true -> "$artist · ${formatDuration(song.durationMs)}"
-        false -> artist
+    val live = stringResource(R.string.live)
+    val subtitle = when {
+        song.live -> "$artist · $live"
+        song.durationMs > 0 -> "$artist · ${formatDuration(song.durationMs)}"
+        else -> artist
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
