@@ -64,6 +64,9 @@ views → ui, router
 - The player reads through `Offline.playerSource`, a read-only cache in front of that resolving
   source. A downloaded song is stored under its song URI (`hihu-yt://<id>`), so it plays from the
   cache with no network and no resolving; anything else streams and is not kept.
+- A live broadcast has no file. Asked for under its plain URI, the resolver throws
+  `LiveStreamException`; the service then opens it again under `LiveStreams.uriOf` as HLS, which
+  resolves to the broadcast's playlist (sound and picture apart; video tracks are turned off).
 - `music/youtube` is the only module that knows NewPipeExtractor. Its R8 rules live in
   `app/proguard-rules.pro`; a release build that cannot search usually means a missing keep rule.
 

@@ -24,6 +24,8 @@ Early. What works today:
 - music videos play as audio only, so they cost no more data or battery than a song; in a
   playlist, a radio or the queue a music video plays as its album version, and the player
   switches between the song and the video
+- live broadcasts, like 24/7 lofi radios, play too, as sound only, marked LIVE in place of a
+  length; they cannot be downloaded
 - browse the music files on your phone, and play or shuffle all of them
 - mini player and full-screen player tinted by the cover, with seek, shuffle and repeat; swipe
   either to change songs, pull the player down to close it, and turn the phone on its side for
