@@ -600,10 +600,12 @@ class Playback(
     /** Copies the controller into [state], and keeps the position ticking while playing on screen. */
     private fun sync() {
         val c = controller ?: return
-        val song = c.currentMediaItem?.let(::toSong)
+        val item = c.currentMediaItem?.let(::toSong)
         // A broadcast's length is only what the server keeps of it, not a length to come back to.
         // Known from where it was found, or once the player has opened it.
-        val live = c.isCurrentMediaItemLive || song?.live == true
+        val live = c.isCurrentMediaItemLive || item?.live == true
+        // Marked, so a heart or a menu given here does not try to download it.
+        val song = item?.copy(live = live)
         if (song != null && c.duration > 0 && !live) knownLength = song.id to c.duration
         _state.value = NowPlaying(
             song = song,

@@ -29,6 +29,12 @@ interface DownloadEngine {
     /** Whether [song] can be downloaded at all; files already on the phone cannot. */
     fun supports(song: Song): Boolean
 
+    /**
+     * The songs whose download found them to be live broadcasts, by id, since the app started.
+     * Their downloads are already gone from the engine.
+     */
+    val live: StateFlow<Set<String>>
+
     fun start(song: Song)
 
     fun remove(songId: String)
@@ -62,13 +68,21 @@ class Downloads(private val engine: DownloadEngine, private val store: Store, pr
             val known = engine.progress.value
             _songs.value.filter { it.id !in known && engine.supports(it) }.forEach(engine::start)
         }
+        // A broadcast that came in unmarked, through a heart, a kept playlist or the menu, leaves
+        // the list, so it is not asked for again at the next start.
+        scope.launch {
+            engine.live.collect { ids ->
+                val gone = _songs.value.filter { it.id in ids }
+                if (gone.isNotEmpty()) removeAll(gone)
+            }
+        }
     }
 
     /** Whether [song] is downloaded in full, so it plays with no network. */
     fun isDone(song: Song): Boolean = engine.progress.value[song.id]?.status == DownloadStatus.Done
 
     /** Whether [song] can be downloaded: a live broadcast has no end to download up to. */
-    fun supports(song: Song) = !song.live && engine.supports(song)
+    fun supports(song: Song) = !song.live && song.id !in engine.live.value && engine.supports(song)
 
     /** Downloads the songs that can be, skipping the ones already saved; a failed one starts again. */
     fun download(songs: List<Song>) {
