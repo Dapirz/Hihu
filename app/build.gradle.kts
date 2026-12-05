@@ -19,8 +19,8 @@ android {
         applicationId = "app.hihu"
         minSdk = 29
         targetSdk = 36
-        versionCode = 26
-        versionName = "1.16.0"
+        versionCode = 27
+        versionName = "1.17.0"
     }
 
     signingConfigs {
@@ -70,6 +70,8 @@ dependencies {
     implementation(project(":music:lrclib"))
     implementation(project(":music:spotify"))
     implementation(libs.media3.exoplayer)
+    // Live broadcasts come as HLS, a list of short pieces that keeps growing.
+    implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.session)
     implementation(libs.media3.datasource)
     coreLibraryDesugaring(libs.desugar)

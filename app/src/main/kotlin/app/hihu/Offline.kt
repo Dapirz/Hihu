@@ -19,6 +19,8 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
+import android.util.Log
+import app.hihu.music.LiveStreamException
 import app.hihu.music.Song
 import app.hihu.music.ResolvedStream
 import app.hihu.music.StreamResolver
@@ -92,6 +94,12 @@ class Offline(
         addListener(object : DownloadManager.Listener {
             override fun onInitialized(downloadManager: DownloadManager) = readIndex()
             override fun onDownloadChanged(downloadManager: DownloadManager, download: Download, finalException: Exception?) {
+                val id = download.request.id
+                if (generateSequence<Throwable>(finalException) { it.cause }.any { it is LiveStreamException }) {
+                    Log.i(TAG, "downloads: a song is a live broadcast, not downloading it")
+                    _live.value += id
+                    remove(id)
+                }
                 when (val progress = download.toProgress()) {
                     null -> known.remove(download.request.id)
                     else -> known[download.request.id] = progress
@@ -104,6 +112,9 @@ class Offline(
             }
         })
     }
+
+    private val _live = MutableStateFlow<Set<String>>(emptySet())
+    override val live: StateFlow<Set<String>> = _live.asStateFlow()
 
     private val _progress = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
     override val progress: StateFlow<Map<String, DownloadProgress>> = _progress.asStateFlow()
@@ -128,7 +139,7 @@ class Offline(
     /** Downloads removed while no screen showed; removed once one does. */
     private val removals = ArrayList<String>()
 
-    override fun supports(song: Song): Boolean = Uri.parse(song.uri).scheme in schemes
+    override fun supports(song: Song): Boolean = Uri.parse(song.uri).scheme in schemes && song.id !in _live.value
 
     override fun start(song: Song) {
         val request = DownloadRequest.Builder(song.id, Uri.parse(song.uri))
@@ -223,6 +234,7 @@ class Offline(
     }
 
     private companion object {
+        const val TAG = "Hihu"
         const val FOLDER = "downloads"
         const val PARALLEL = 2
         const val TICK_MS = 1000L

@@ -240,6 +240,7 @@
     <string name="download_likes_mobile">Juga lewat data seluler</string>
     <string name="download_extras">Ikut diunduh</string>
     <string name="keep_downloaded">Selalu diunduh</string>
+    <string name="live">LIVE</string>
     <string name="download_covers">Cover</string>
     <string name="download_covers_detail">Lagu yang diunduh tetap menampilkan cover saat offline.</string>
     <string name="download_lyrics">Lirik</string>

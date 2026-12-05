@@ -19,6 +19,9 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import app.hihu.music.LiveStreamException
+import app.hihu.music.LiveStreams
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
@@ -55,6 +58,8 @@ class PlaybackService : MediaSessionService() {
         // the DSP also handles one song running straight into the next, so no device that lacks
         // it changes songs in the middle of the audio it was handed.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            // Only sound is fetched: a live broadcast also offers its picture, which stays unloaded.
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
             .setAudioOffloadPreferences(
                 AudioOffloadPreferences.Builder()
                     .setAudioOffloadMode(AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
@@ -135,6 +140,14 @@ class PlaybackService : MediaSessionService() {
 
         override fun onPlayerError(error: PlaybackException) {
             val player = session?.player ?: return
+            if (openAsLive(player, error)) return
+            // Paused long enough on a broadcast, what was kept of it is gone: join it where it is now.
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                Log.i(TAG, "playback: fell behind the live broadcast, joining it again")
+                player.seekToDefaultPosition()
+                player.prepare()
+                return
+            }
             if (error.errorCode !in NETWORK_ERRORS) return
             val id = player.currentMediaItem?.mediaId
             if (!online()) {
@@ -170,6 +183,22 @@ class PlaybackService : MediaSessionService() {
                 session?.player?.let { retry(it, id) }
             }
         }
+    }
+
+    /**
+     * Opens the playing song again as a live broadcast when [error] says it is one, which only
+     * the resolver can tell; whether it did. The queue keeps the song's own URI.
+     */
+    private fun openAsLive(player: Player, error: PlaybackException): Boolean {
+        if (generateSequence<Throwable>(error) { it.cause }.none { it is LiveStreamException }) return false
+        val item = player.currentMediaItem ?: return false
+        val uri = item.localConfiguration?.uri?.toString() ?: return false
+        if (LiveStreams.isLive(uri)) return false
+        Log.i(TAG, "playback: the song is a live broadcast, opening it as one")
+        val live = item.buildUpon().setUri(LiveStreams.uriOf(uri)).setMimeType(MimeTypes.APPLICATION_M3U8).build()
+        player.replaceMediaItem(player.currentMediaItemIndex, live)
+        player.prepare()
+        return true
     }
 
     /** Opens the failed song [id] again where it stopped, if it is still the one playing and still failed. */

@@ -22,5 +22,26 @@ interface StreamResolver {
     fun invalidate(uri: String) {}
 }
 
+/**
+ * Thrown by [StreamResolver.resolve] for a song that is a live broadcast, asked for as a plain
+ * file. The player opens it again as a live stream, under [LiveStreams.uriOf].
+ */
+class LiveStreamException(val uri: String) : java.io.IOException("the song is a live broadcast")
+
+/**
+ * The URI a live broadcast is opened under: the song's own URI with a marker, so the resolver
+ * hands back the broadcast's HLS playlist instead of a file.
+ */
+object LiveStreams {
+    private const val MARK = "?live=1"
+
+    fun uriOf(uri: String): String = if (isLive(uri)) uri else uri + MARK
+
+    fun isLive(uri: String): Boolean = uri.endsWith(MARK)
+
+    /** The song's own URI, without the marker. */
+    fun plain(uri: String): String = uri.removeSuffix(MARK)
+}
+
 /** A playable URL and the HTTP headers the server expects with it. */
 data class ResolvedStream(val url: String, val headers: Map<String, String> = emptyMap())

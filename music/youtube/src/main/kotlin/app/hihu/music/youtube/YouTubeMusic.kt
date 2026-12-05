@@ -25,6 +25,8 @@ import app.hihu.music.MusicVersions
 import app.hihu.music.Versions
 import app.hihu.music.Page
 import app.hihu.music.Release
+import app.hihu.music.LiveStreamException
+import app.hihu.music.LiveStreams
 import app.hihu.music.ResolvedStream
 import app.hihu.music.SearchKind
 import app.hihu.music.SearchResult
@@ -56,6 +58,7 @@ import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamType
 import app.hihu.music.SessionExpired
 import kotlinx.coroutines.CancellationException
 import java.util.Locale
@@ -234,7 +237,7 @@ class YouTubeMusic(
         val extractor = service.getSearchExtractor(query, listOf(filter), "")
         extractor.fetchPage()
         page(extractor.initialPage, { io { extractor.getPage(it) } }) { item ->
-            toResult(item)?.let { asKind(it, kind) }?.also { noteKind(it, kind) }
+            toResult(item)?.let { asKind(it, kind) }?.let { asLive(it, item, kind) }?.also { noteKind(it, kind) }
         }
     }
 
@@ -243,6 +246,20 @@ class YouTubeMusic(
         kind == SearchKind.Playlists && result is SearchResult.Group && result.collection.kind == CollectionKind.Album ->
             SearchResult.Group(result.collection.copy(kind = CollectionKind.Playlist))
         else -> result
+    }
+
+    /**
+     * A live broadcast found by a video search, marked so and without a length. YouTube Music
+     * marks it with a badge NewPipe does not read, and shows its view count where a length goes,
+     * which NewPipe takes for one ("29M views" becomes 0:29). The one tell left is that no view
+     * count is read: its place holds the channel name. A video with no views looks the same, and
+     * a broadcast whose channel name holds a number does not; either still plays right.
+     */
+    private fun asLive(result: SearchResult, item: InfoItem, kind: SearchKind): SearchResult {
+        if (kind != SearchKind.Videos) return result
+        val track = result as? SearchResult.Track ?: return result
+        if ((item as? StreamInfoItem)?.viewCount != 0L) return result
+        return SearchResult.Track(track.song.copy(durationMs = 0, live = true))
     }
 
     /** Notes that a song search finds songs and a video search finds music videos. */
@@ -461,13 +478,32 @@ class YouTubeMusic(
 
     override fun resolveForDownload(uri: String): ResolvedStream = resolveIn(uri, downloadQuality())
 
-    /** The stream of [uri] in quality [wanted], from the cache while its URL is still good. */
+    /**
+     * The stream of [uri] in quality [wanted], from the cache while its URL is still good. A live
+     * broadcast has no file: under its live URI ([LiveStreams]) it resolves to its HLS playlist,
+     * and under its plain URI it throws [LiveStreamException] so the player opens it as live.
+     */
     private fun resolveIn(uri: String, wanted: AudioQuality): ResolvedStream {
-        val id = uri.removePrefix("$SCHEME://")
+        val live = LiveStreams.isLive(uri)
+        val id = LiveStreams.plain(uri).removePrefix("$SCHEME://")
+        val liveKey = "$id@live"
+        val now = System.currentTimeMillis()
+        resolved[liveKey]?.takeIf { it.expiresAt > now }?.let {
+            if (live) return it.stream
+            throw LiveStreamException(uri)
+        }
         val key = "$id@$wanted"
-        resolved[key]?.takeIf { it.expiresAt > System.currentTimeMillis() }?.let { return it.stream }
+        if (!live) resolved[key]?.takeIf { it.expiresAt > now }?.let { return it.stream }
 
         val info = StreamInfo.getInfo(service, "$WATCH_URL$id")
+        if (info.streamType == StreamType.LIVE_STREAM) {
+            // Only the Apple client's playlist keeps the sound apart from the picture.
+            val playlist = info.hlsUrl.takeIf { it.isNotEmpty() } ?: error("youtube: no live stream for $id")
+            resolved[liveKey] = Cached(ResolvedStream(playlist, headersFor(playlist)), now + LIVE_TTL_MS)
+            if (live) return resolved.getValue(liveKey).stream
+            throw LiveStreamException(uri)
+        }
+        if (live) error("youtube: $id is not live any more")
         val streams = info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl }
         val audio = when (wanted) {
             AudioQuality.High -> streams.maxByOrNull { it.averageBitrate }
@@ -477,7 +513,6 @@ class YouTubeMusic(
 
         val stream = ResolvedStream(audio.content, headersFor(audio.content))
         // Expired addresses go as new ones come, so the map holds only the songs of the last hours.
-        val now = System.currentTimeMillis()
         resolved.values.removeIf { it.expiresAt <= now }
         resolved[key] = Cached(stream, now + STREAM_TTL_MS)
         return stream
@@ -497,6 +532,8 @@ class YouTubeMusic(
         const val FALLBACK_COUNTRY = "US"
         // Stream URLs are valid for about six hours; refresh well before that.
         const val STREAM_TTL_MS = 3L * 60 * 60 * 1000
+        // A live playlist is asked for again when the player falls out of it; keep it short.
+        const val LIVE_TTL_MS = 30L * 60 * 1000
         const val ARTWORK_SIZE = 544
     }
 
@@ -587,7 +624,7 @@ class YouTubeMusic(
 
     /** The headers a stream URL expects, which depend on the YouTube client it was issued to. */
     override fun invalidate(uri: String) {
-        val prefix = uri.removePrefix("$SCHEME://") + "@"
+        val prefix = LiveStreams.plain(uri).removePrefix("$SCHEME://") + "@"
         resolved.keys.removeIf { it.startsWith(prefix) }
     }
 

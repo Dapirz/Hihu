@@ -40,6 +40,8 @@ data class NowPlaying(
     val repeat: Repeat = Repeat.Off,
     /** The song and the music video of what plays, when both are known, so the player can switch. */
     val versions: Versions? = null,
+    /** Whether what plays is a live broadcast, which has no length and no end. */
+    val live: Boolean = false,
 ) {
     /** Whether what plays is the music video of a pair, as opposed to its album version. */
     val isVideo: Boolean get() = song != null && versions?.isVideo(song.id) == true
@@ -598,19 +600,25 @@ class Playback(
     /** Copies the controller into [state], and keeps the position ticking while playing on screen. */
     private fun sync() {
         val c = controller ?: return
-        val song = c.currentMediaItem?.let(::toSong)
-        if (song != null && c.duration > 0) knownLength = song.id to c.duration
+        val item = c.currentMediaItem?.let(::toSong)
+        // A broadcast's length is only what the server keeps of it, not a length to come back to.
+        // Known from where it was found, or once the player has opened it.
+        val live = c.isCurrentMediaItemLive || item?.live == true
+        // Marked, so a heart or a menu given here does not try to download it.
+        val song = item?.copy(live = live)
+        if (song != null && c.duration > 0 && !live) knownLength = song.id to c.duration
         _state.value = NowPlaying(
             song = song,
             index = c.currentMediaItemIndex.takeIf { song != null } ?: -1,
             isPlaying = c.isPlaying,
             positionMs = c.currentPosition.coerceAtLeast(0),
-            durationMs = c.duration.takeIf { it > 0 } ?: 0,
+            durationMs = c.duration.takeIf { it > 0 && !live } ?: 0,
             hasPrevious = song != null,
             hasNext = c.hasNextMediaItem(),
             shuffle = c.shuffleModeEnabled,
             repeat = repeatOf(c.repeatMode),
             versions = song?.let { pairs[it.id] },
+            live = live,
         )
         // A video about to give way to its album version is not one the listener heard.
         if (c.isPlaying && song != null && song.id != lastStarted && song.id != startingId) {
@@ -724,6 +732,7 @@ private fun repeatOf(mode: Int): Repeat = when (mode) {
 
 private const val EXTRA_ARTWORK = "hihu.artwork"
 private const val EXTRA_DURATION = "hihu.duration"
+private const val EXTRA_LIVE = "hihu.live"
 
 /**
  * The URI travels in requestMetadata, because a controller strips a MediaItem's local
@@ -743,6 +752,7 @@ private fun toMediaItem(song: Song): MediaItem {
                 .setExtras(Bundle().apply {
                     putString(EXTRA_ARTWORK, song.artworkUri)
                     putLong(EXTRA_DURATION, song.durationMs)
+                    putBoolean(EXTRA_LIVE, song.live)
                 })
                 // An image URL can go to the notification as is; a local cover cannot (see above).
                 .setArtworkUri(song.artworkUri?.takeIf { it.startsWith("http") }?.let(Uri::parse))
@@ -762,5 +772,6 @@ private fun toSong(item: MediaItem): Song {
         durationMs = meta.extras?.getLong(EXTRA_DURATION) ?: 0,
         uri = item.requestMetadata.mediaUri?.toString() ?: item.localConfiguration?.uri?.toString().orEmpty(),
         artworkUri = meta.extras?.getString(EXTRA_ARTWORK),
+        live = meta.extras?.getBoolean(EXTRA_LIVE) ?: false,
     )
 }
