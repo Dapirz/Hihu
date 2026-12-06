@@ -13,7 +13,8 @@ app/            composition root: Application, MainActivity, PlaybackService (Ex
 views/          screens/, shells/ (HihuRoot), chrome/ (mini player), shared/ (Artwork, SongList, Message)
 state/          app-wide state holders and all async work: Playback, Library, Search, Collections, Pager,
                 SearchHistory, PlaylistImport, Home, RecentSources (the albums and playlists played from lately), Explore,
-                Moods, Radio, SongLyrics, Downloads (behind the DownloadEngine interface),
+                Moods, Radio, SongLyrics (with LyricsLatin, lyrics in Latin letters through
+                Android's ICU, offline), Downloads (behind the DownloadEngine interface),
                 Account (the signed-in session, encrypted with the Android Keystore in SessionStore),
                 AccountLikes (signed in, a heart is also liked on the account, one way, through a queue),
                 HiddenSongs (songs never to come up again in a radio or on Home), LikedDownloads

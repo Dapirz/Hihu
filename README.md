@@ -34,7 +34,10 @@ Early. What works today:
   offline
 - favourites, your own playlists, play history, and a queue you can reorder that is still
   there after the app is closed; save the queue as a playlist, or clear what was played or what
-  is coming up
+  is coming up. A song added that is already queued moves rather than coming twice, and a song
+  can be taken out of the history
+- a shuffle button on Home plays your favourites in a random order, or what you played lately
+  when you have none
 - hide a song you don't want to hear: it leaves the queue and stays out of radios and Home
 - start a radio from any song, and share a song's YouTube Music link
 - paste a YouTube or YouTube Music link into search to find that song or open that playlist,
@@ -59,9 +62,16 @@ Early. What works today:
   kept downloaded, so songs added to it later download on Wi-Fi as well
 - long tracks, like hour-long mixes, carry on where you left them when you play them again
 - synced lyrics that follow the song, from YouTube Music, timed to the very recording, or else
-  from LRCLIB; tap a line to jump to it, move the timing, and make the text larger or smaller
+  from LRCLIB; tap a line to jump to it, move the timing, and make the text larger or smaller.
+  Lyrics in another script, like Korean, Japanese kana, Chinese or Cyrillic, can show Latin
+  letters under each line, worked out on the phone. Breaks with no singing show as dots. Copy
+  or share the lyrics as text, keep the screen on while they are open, and optionally show the
+  line being sung small under the title in the player
+- the player shows how the song is coded, like "Opus"
 - even out volume (off by default): songs mastered louder than YouTube's usual level are
   turned down
+- optionally, skip the silent stretches inside a song, pause when the media volume goes down
+  to zero (and play on when it comes up), and stop the music when Hihu is swiped away
 - light or dark theme, and three streaming qualities, set apart for Wi-Fi and mobile data
 - fits small windows, like Samsung's pop-up view over a game, by drawing everything smaller
 - notification, lockscreen and headset controls; a headset's play button picks up the last
@@ -81,7 +91,8 @@ with the Android Keystore, and goes only to YouTube Music. YouTube does not allo
 sign in this way, so it could limit the account.
 Opening the lyrics of a song asks YouTube Music first. When it has no timed lyrics, and for
 the files on your phone, Hihu sends the song's title, artist and length to lrclib.net, and
-nothing else. Lyrics are only looked up while they are on screen.
+nothing else. Lyrics are only looked up while they are on screen, or, with the lyric line in
+the player turned on, while the player is open.
 Importing a Spotify playlist opens its public page on open.spotify.com, with no account, and
 looks for each song on YouTube Music.
 
