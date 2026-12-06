@@ -1,6 +1,8 @@
 package app.hihu
 
 import android.app.PendingIntent
+import android.database.ContentObserver
+import android.provider.Settings
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
@@ -13,6 +15,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import com.google.common.util.concurrent.SettableFuture
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.annotation.OptIn
@@ -80,6 +83,8 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) (application as HihuApplication).state.playback.connect()
+                // Played again, by anyone: a pause for zero volume is over.
+                if (playWhenReady) mutedAt = null
                 // Remember a pause that came from unplugging, the only one plugging back in undoes.
                 // The player reports unplugging even when the user had already paused, so it only
                 // counts when the song was playing up to then.
@@ -104,13 +109,20 @@ class PlaybackService : MediaSessionService() {
             }
         })
         player.addListener(retrying)
+        // Followed for as long as the service runs; the player reads it as it plays.
+        skipping = (application as HihuApplication).scope.launch {
+            (application as HihuApplication).state.preferences.skipSilence.collect { player.skipSilenceEnabled = it }
+        }
         connectivity.registerDefaultNetworkCallback(network)
         session = MediaSession.Builder(this, player)
             .setSessionActivity(open)
             .setCallback(Callback(application as HihuApplication))
             .build()
         audio.registerAudioDeviceCallback(headphones, null)
+        contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volume)
     }
+
+    private var skipping: Job? = null
 
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
@@ -237,10 +249,52 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** When the song was paused for the media volume going down to zero; null after any play. */
+    private var mutedAt: Long? = null
+
+    /**
+     * Pauses when the media volume is turned all the way down, and plays on when it comes up
+     * again, if the user turned that on. Only a pause it made itself is undone, within a while,
+     * and not while another app is playing sound. The system settings change with every volume
+     * step, which is how Android tells an app the volume moved.
+     */
+    private val volume = object : ContentObserver(main) {
+        override fun onChange(selfChange: Boolean) {
+            val app = application as HihuApplication
+            if (!app.state.preferences.pauseOnMute.value) return
+            val player = session?.player ?: return
+            val silent = audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+            when (silent) {
+                true -> if (player.playWhenReady) {
+                    Log.i(TAG, "playback: media volume at zero, pausing")
+                    player.pause()
+                    mutedAt = SystemClock.elapsedRealtime()
+                }
+                false -> {
+                    val since = mutedAt ?: return
+                    mutedAt = null
+                    if (SystemClock.elapsedRealtime() - since > RESUME_WINDOW_MS) return
+                    if (player.playWhenReady || audio.isMusicActive) return
+                    Log.i(TAG, "playback: media volume is up again, playing on")
+                    player.play()
+                }
+            }
+        }
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
-    /** Stops the service when the app is swiped away while nothing is playing. */
+    /**
+     * Stops the service when the app is swiped away while nothing is playing, or always when the
+     * user asked for the music to stop with the app.
+     */
+    @OptIn(UnstableApi::class)
     override fun onTaskRemoved(rootIntent: Intent?) {
+        if ((application as HihuApplication).state.preferences.stopOnClose.value) {
+            Log.i(TAG, "playback: the app was closed, stopping the music")
+            pauseAllPlayersAndStopSelf()
+            return
+        }
         val player = session?.player
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
             stopSelf()
@@ -249,9 +303,11 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        skipping?.cancel()
         runCatching { connectivity.unregisterNetworkCallback(network) }
         // Nothing here may stop the player below from being released.
         runCatching { audio.unregisterAudioDeviceCallback(headphones) }
+        runCatching { contentResolver.unregisterContentObserver(volume) }
         runCatching { normalizer.detach() }
         session?.run {
             player.release()

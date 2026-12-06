@@ -42,6 +42,8 @@ data class NowPlaying(
     val versions: Versions? = null,
     /** Whether what plays is a live broadcast, which has no length and no end. */
     val live: Boolean = false,
+    /** How what plays is coded, once the player has opened it. */
+    val format: StreamFormat? = null,
 ) {
     /** Whether what plays is the music video of a pair, as opposed to its album version. */
     val isVideo: Boolean get() = song != null && versions?.isVideo(song.id) == true
@@ -51,6 +53,9 @@ data class NowPlaying(
     val artist: String? get() = song?.artist
     val artworkUri: String? get() = song?.artworkUri
 }
+
+/** The coding of what plays, as the player reads it: [codec] like "Opus", and [kbps] when known. */
+data class StreamFormat(val codec: String, val kbps: Int?)
 
 /** How the queue repeats: not at all, the whole queue, or the current song. */
 enum class Repeat { Off, All, One }
@@ -310,23 +315,46 @@ class Playback(
         play(songs, if (shuffle) songs.indices.random() else 0)
     }
 
-    /** Puts [songs] right after the current song, or starts them when nothing is loaded. */
+    /**
+     * Puts [songs] right after the current song, or starts them when nothing is loaded. A song
+     * already in the queue moves there instead of coming twice; the one playing stays where it is.
+     */
     fun playNext(songs: List<Song>) {
         val c = controller ?: return
         if (c.mediaItemCount == 0) return play(songs, 0)
-        c.addMediaItems(c.currentMediaItemIndex + 1, songs.map(::toMediaItem))
+        val fresh = withoutQueued(c, songs)
+        if (fresh.isEmpty()) return
+        c.addMediaItems(c.currentMediaItemIndex + 1, fresh.map(::toMediaItem))
     }
 
     /**
-     * Adds [songs] to the end of the queue, or starts them when nothing is loaded. With [resume],
+     * [songs] once each, without the one playing, after taking every other copy of them out of
+     * the queue, so adding them again moves them.
+     */
+    private fun withoutQueued(c: MediaController, songs: List<Song>): List<Song> {
+        val playing = c.currentMediaItem?.mediaId
+        val fresh = songs.distinctBy { it.id }.filter { it.id != playing }
+        val ids = fresh.mapTo(HashSet()) { it.id }
+        // From the end, so the indexes still to look at do not move.
+        for (i in c.mediaItemCount - 1 downTo 0) {
+            if (i != c.currentMediaItemIndex && c.getMediaItemAt(i).mediaId in ids) c.removeMediaItem(i)
+        }
+        return fresh
+    }
+
+    /**
+     * Adds [songs] to the end of the queue, or starts them when nothing is loaded; a song already
+     * queued moves to the end instead of coming twice. With [resume],
      * a queue that already played to its end goes on with the first of them.
      */
     fun enqueue(songs: List<Song>, resume: Boolean = false) {
         val c = controller ?: return
         if (c.mediaItemCount == 0) return play(songs, 0)
-        val first = c.mediaItemCount
         val ended = c.playbackState == Player.STATE_ENDED
-        c.addMediaItems(songs.map(::toMediaItem))
+        val fresh = withoutQueued(c, songs)
+        if (fresh.isEmpty()) return
+        val first = c.mediaItemCount
+        c.addMediaItems(fresh.map(::toMediaItem))
         if (resume && ended) {
             c.seekTo(first, 0)
             c.play()
@@ -619,6 +647,7 @@ class Playback(
             repeat = repeatOf(c.repeatMode),
             versions = song?.let { pairs[it.id] },
             live = live,
+            format = formatOf(c),
         )
         // A video about to give way to its album version is not one the listener heard.
         if (c.isPlaying && song != null && song.id != lastStarted && song.id != startingId) {
@@ -632,6 +661,16 @@ class Playback(
                 ticker = null
             }
         }
+    }
+
+    /** The coding of the audio track playing, or null before one is chosen. */
+    private fun formatOf(c: MediaController): StreamFormat? {
+        val group = c.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected } ?: return null
+        val format = (0 until group.length).firstOrNull(group::isTrackSelected)?.let(group::getTrackFormat) ?: return null
+        val mime = format.sampleMimeType ?: return null
+        val codec = CODECS[mime] ?: mime.substringAfter('/').uppercase()
+        val bits = listOf(format.averageBitrate, format.bitrate, format.peakBitrate).firstOrNull { it > 0 }
+        return StreamFormat(codec, bits?.let { (it + 500) / 1000 })
     }
 
     private fun readQueue() {
@@ -733,6 +772,17 @@ private fun repeatOf(mode: Int): Repeat = when (mode) {
 private const val EXTRA_ARTWORK = "hihu.artwork"
 private const val EXTRA_DURATION = "hihu.duration"
 private const val EXTRA_LIVE = "hihu.live"
+
+/** Names for the audio codecs Hihu meets, by MIME type; any other shows its subtype. */
+private val CODECS = mapOf(
+    "audio/opus" to "Opus",
+    "audio/mp4a-latm" to "AAC",
+    "audio/mpeg" to "MP3",
+    "audio/flac" to "FLAC",
+    "audio/vorbis" to "Vorbis",
+    "audio/raw" to "PCM",
+    "audio/alac" to "ALAC",
+)
 
 /**
  * The URI travels in requestMetadata, because a controller strips a MediaItem's local

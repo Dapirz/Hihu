@@ -54,6 +54,14 @@ class History(private val store: Store, private val scope: CoroutineScope) {
         }
     }
 
+    /** Takes every play of [song] out of the history, so it leaves the history list and Home's rows built from it. */
+    fun forget(song: Song) {
+        scope.launch {
+            store.run { db -> db.delete("history", "song_id = ?", arrayOf(song.id)) }
+            reload()
+        }
+    }
+
     /**
      * The [count] artists played most in the last [days] days, most played first. A credit like
      * "A, B" counts for its first name, the one the song is mostly by.

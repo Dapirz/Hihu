@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.hihu.views.shared.SkeletonRows
 import app.hihu.music.Collection
 import app.hihu.music.Song
+import app.hihu.views.chrome.MenuItem
 import app.hihu.state.Account
 import app.hihu.state.Downloads
 import app.hihu.state.Favorites
@@ -164,7 +165,7 @@ fun LibraryScreen(
                 }
                 LibrarySection.History -> {
                     val songs by history.recent.collectAsStateWithLifecycle()
-                    SavedSongs(songs, query, stringResource(R.string.history_empty), playback, now, padding)
+                    SavedSongs(songs, query, stringResource(R.string.history_empty), playback, now, padding, onForget = history::forget)
                 }
                 LibrarySection.Device -> DeviceSongs(library, query, playback, now, padding, rememberSorting(preferences, SortedList.Device))
             }
@@ -287,6 +288,8 @@ private fun SavedSongs(
     now: NowPlaying,
     padding: PaddingValues,
     sorting: Sorting? = null,
+    /** Given, as for the history, each song's menu can take it out of the list. */
+    onForget: ((Song) -> Unit)? = null,
 ) {
     val songs = remember(all, query, sorting?.current) {
         all.matchingSongs(query).let { found -> sorting?.let { found.sortedFor(it.current) } ?: found }
@@ -306,7 +309,15 @@ private fun SavedSongs(
             padding = padding,
             onPlay = { index -> playback.play(songs, index) },
             selectionBar = { chosen, done -> SelectionBar(chosen, done) },
-            menu = { song, _, dismiss -> CommonSongItems(song, dismiss) },
+            menu = { song, _, dismiss ->
+                CommonSongItems(song, dismiss)
+                onForget?.let { forget ->
+                    MenuItem(R.string.history_remove) {
+                        dismiss()
+                        forget(song)
+                    }
+                }
+            },
         )
     }
 }

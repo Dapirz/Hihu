@@ -96,6 +96,7 @@ fun PlayerScreen(
 ) {
     val m = HihuTheme.metrics
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    val lyricLine by preferences.lyricsLine.collectAsStateWithLifecycle()
     val colors = rememberCoverColors(now.artworkUri)
     DarkSystemBars()
     val background = Brush.verticalGradient(listOf(colors.base, colors.tint))
@@ -194,6 +195,10 @@ fun PlayerScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             ArtistName(now, colors)
+                            // Not over the lyrics themselves, nor for a broadcast, which has none.
+                            if (lyricLine && !showLyrics && !now.live) {
+                                CurrentLyricLine(lyrics, preferences, now, colors, onOpen = { showLyrics = true })
+                            }
                         }
                         FavoriteButton(now)
                     }
@@ -293,6 +298,17 @@ private fun SeekBar(now: NowPlaying, colors: CoverColors, onSeek: (Long) -> Unit
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatDuration(position.toLong()), style = MaterialTheme.typography.labelMedium, color = colors.contentMuted)
+            // How the song is coded, as the player reads it: "Opus · 130 kbps".
+            now.format?.let { format ->
+                Text(
+                    when (val kbps = format.kbps) {
+                        null -> format.codec
+                        else -> stringResource(R.string.stream_format, format.codec, kbps)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.contentMuted,
+                )
+            }
             Text(formatDuration(now.durationMs), style = MaterialTheme.typography.labelMedium, color = colors.contentMuted)
         }
     }

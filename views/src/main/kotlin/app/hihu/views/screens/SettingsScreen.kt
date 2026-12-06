@@ -99,6 +99,11 @@ fun SettingsScreen(
     val quality by preferences.quality.collectAsStateWithLifecycle()
     val qualityMobile by preferences.qualityMobile.collectAsStateWithLifecycle()
     val resumeOnConnect by preferences.resumeOnConnect.collectAsStateWithLifecycle()
+    val skipSilence by preferences.skipSilence.collectAsStateWithLifecycle()
+    val pauseOnMute by preferences.pauseOnMute.collectAsStateWithLifecycle()
+    val stopOnClose by preferences.stopOnClose.collectAsStateWithLifecycle()
+    val lyricsLine by preferences.lyricsLine.collectAsStateWithLifecycle()
+    val lyricsAwake by preferences.lyricsAwake.collectAsStateWithLifecycle()
     val qualityDownload by preferences.qualityDownload.collectAsStateWithLifecycle()
     val downloadLikes by preferences.downloadLikes.collectAsStateWithLifecycle()
     val downloadLikesMobile by preferences.downloadLikesMobile.collectAsStateWithLifecycle()
@@ -227,6 +232,38 @@ fun SettingsScreen(
                     detail = R.string.resume_on_connect_detail,
                     checked = resumeOnConnect,
                     onChange = preferences::setResumeOnConnect,
+                )
+                Toggle(
+                    title = R.string.skip_silence,
+                    detail = R.string.skip_silence_detail,
+                    checked = skipSilence,
+                    onChange = preferences::setSkipSilence,
+                )
+                Toggle(
+                    title = R.string.pause_on_mute,
+                    detail = R.string.pause_on_mute_detail,
+                    checked = pauseOnMute,
+                    onChange = preferences::setPauseOnMute,
+                )
+                Toggle(
+                    title = R.string.stop_on_close,
+                    detail = R.string.stop_on_close_detail,
+                    checked = stopOnClose,
+                    onChange = preferences::setStopOnClose,
+                )
+            }
+            SettingsCard(R.string.lyrics) {
+                Toggle(
+                    title = R.string.lyrics_line,
+                    detail = R.string.lyrics_line_detail,
+                    checked = lyricsLine,
+                    onChange = preferences::setLyricsLine,
+                )
+                Toggle(
+                    title = R.string.lyrics_awake,
+                    detail = R.string.lyrics_awake_detail,
+                    checked = lyricsAwake,
+                    onChange = preferences::setLyricsAwake,
                 )
             }
             SettingsCard(R.string.tab_library) {

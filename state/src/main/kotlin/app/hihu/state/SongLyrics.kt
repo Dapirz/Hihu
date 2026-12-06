@@ -10,6 +10,7 @@ import app.hihu.music.LyricsProvider
 import app.hihu.music.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +20,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -33,11 +36,14 @@ data class LyricsState(
     val missing: Boolean = false,
     val failed: Boolean = false,
     val offsetMs: Long = 0,
+    /** The lyrics again in Latin letters, when some of them are in another script. */
+    val latin: LyricsLatin? = null,
 )
 
 /**
- * Fetches the lyrics of the song playing, but only while the lyrics are on screen ([setVisible]),
- * so nothing about songs whose lyrics are never opened leaves the phone. Each song is fetched
+ * Fetches the lyrics of the song playing, but only while something shows them ([setVisible]): the
+ * lyrics, or the lyric line in the player when it is turned on. So nothing about songs whose
+ * lyrics are never shown leaves the phone. Each song is fetched
  * once; a song played again comes from memory, and so does finding none. The timing the user
  * sets for a song's synced lines with [shift] is kept in the database and comes back with it.
  */
@@ -54,22 +60,34 @@ class SongLyrics(
     private var job: Job? = null
     private var saving: Job? = null
 
-    private class Found(val lyrics: Lyrics?)
+    /** Lyrics found for a song, or none; [latin] is worked out once, on first asking. */
+    private class Found(val lyrics: Lyrics?) {
+        val latin: LyricsLatin? by lazy { LyricsLatinizer.of(lyrics) }
+    }
 
-    private val visible = MutableStateFlow(false)
+    /** How many places show the lyrics now; they are counted, as two can be on screen at once. */
+    private val watchers = MutableStateFlow(0)
 
     init {
         scope.launch {
             val song = playback.state.map { it.song }.distinctUntilChanged { a, b -> a?.id == b?.id }
-            combine(song, visible) { s, shown -> s to shown }.collect { (s, shown) ->
+            combine(song, watchers) { s, count -> s to (count > 0) }.collect { (s, shown) ->
                 if (shown && s?.id != _state.value.songId) load(s)
             }
         }
     }
 
-    /** Tells whether the lyrics are on screen; they are only fetched while they are. */
+    /**
+     * Tells that a place showing the lyrics came on screen or went; they are only fetched while
+     * at least one is. Every true needs its false.
+     */
     fun setVisible(shown: Boolean) {
-        visible.value = shown
+        watchers.update { count ->
+            when (shown) {
+                true -> count + 1
+                false -> (count - 1).coerceAtLeast(0)
+            }
+        }
     }
 
     /** Tries again for the song playing now, after fetching failed. */
@@ -137,7 +155,8 @@ class SongLyrics(
         val cached = cache.get(song.id)
         _state.value = when (cached) {
             null -> LyricsState(song.id, loading = true)
-            else -> LyricsState(song.id, cached.lyrics, missing = cached.lyrics == null)
+            // Its Latin lines were worked out when it was first found.
+            else -> LyricsState(song.id, cached.lyrics, missing = cached.lyrics == null, latin = cached.latin)
         }
         job = scope.launch {
             val offset = offsetOf(song.id)
@@ -147,14 +166,16 @@ class SongLyrics(
             }
             // Kept with a download: shown from the phone, with or without a network.
             savedOf(song.id)?.let { found ->
+                val latin = withContext(Dispatchers.Default) { found.latin }
                 cache.put(song.id, found)
-                _state.value = LyricsState(song.id, found.lyrics, missing = found.lyrics == null, offsetMs = offset)
+                _state.value = LyricsState(song.id, found.lyrics, missing = found.lyrics == null, offsetMs = offset, latin = latin)
                 return@launch
             }
             try {
-                val lyrics = source.lyrics(withLength(song))
-                cache.put(song.id, Found(lyrics))
-                _state.value = LyricsState(song.id, lyrics, missing = lyrics == null, offsetMs = offset)
+                val found = Found(source.lyrics(withLength(song)))
+                val latin = withContext(Dispatchers.Default) { found.latin }
+                cache.put(song.id, found)
+                _state.value = LyricsState(song.id, found.lyrics, missing = found.lyrics == null, offsetMs = offset, latin = latin)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

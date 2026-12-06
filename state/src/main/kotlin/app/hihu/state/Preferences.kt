@@ -49,6 +49,63 @@ class Preferences(context: Context) {
         prefs.edit().putBoolean(KEY_RESUME_ON_CONNECT, value).apply()
     }
 
+    /** Skipping the silent stretches inside a song, as the player finds them. Off by default. */
+    private val _skipSilence = MutableStateFlow(prefs.getBoolean(KEY_SKIP_SILENCE, false))
+    val skipSilence: StateFlow<Boolean> = _skipSilence.asStateFlow()
+
+    fun setSkipSilence(value: Boolean) {
+        _skipSilence.value = value
+        prefs.edit().putBoolean(KEY_SKIP_SILENCE, value).apply()
+    }
+
+    /** Showing each lyric line in another script again in Latin letters, under the line. */
+    private val _lyricsLatin = MutableStateFlow(prefs.getBoolean(KEY_LYRICS_LATIN, false))
+    val lyricsLatin: StateFlow<Boolean> = _lyricsLatin.asStateFlow()
+
+    fun setLyricsLatin(value: Boolean) {
+        _lyricsLatin.value = value
+        prefs.edit().putBoolean(KEY_LYRICS_LATIN, value).apply()
+    }
+
+    /**
+     * Showing the lyric line being sung under the title in the player. Off by default: with it on,
+     * a song's lyrics are fetched whenever the player is open, not only when the lyrics are.
+     */
+    private val _lyricsLine = MutableStateFlow(prefs.getBoolean(KEY_LYRICS_LINE, false))
+    val lyricsLine: StateFlow<Boolean> = _lyricsLine.asStateFlow()
+
+    fun setLyricsLine(value: Boolean) {
+        _lyricsLine.value = value
+        prefs.edit().putBoolean(KEY_LYRICS_LINE, value).apply()
+    }
+
+    /** Keeping the screen on while the lyrics are open, to sing along. Off by default. */
+    private val _lyricsAwake = MutableStateFlow(prefs.getBoolean(KEY_LYRICS_AWAKE, false))
+    val lyricsAwake: StateFlow<Boolean> = _lyricsAwake.asStateFlow()
+
+    fun setLyricsAwake(value: Boolean) {
+        _lyricsAwake.value = value
+        prefs.edit().putBoolean(KEY_LYRICS_AWAKE, value).apply()
+    }
+
+    /** Pausing when the phone's media volume goes down to nothing, and playing on when it comes up. Off by default. */
+    private val _pauseOnMute = MutableStateFlow(prefs.getBoolean(KEY_PAUSE_ON_MUTE, false))
+    val pauseOnMute: StateFlow<Boolean> = _pauseOnMute.asStateFlow()
+
+    fun setPauseOnMute(value: Boolean) {
+        _pauseOnMute.value = value
+        prefs.edit().putBoolean(KEY_PAUSE_ON_MUTE, value).apply()
+    }
+
+    /** Stopping the music when Hihu is swiped away from the recent apps. Off by default: it plays on. */
+    private val _stopOnClose = MutableStateFlow(prefs.getBoolean(KEY_STOP_ON_CLOSE, false))
+    val stopOnClose: StateFlow<Boolean> = _stopOnClose.asStateFlow()
+
+    fun setStopOnClose(value: Boolean) {
+        _stopOnClose.value = value
+        prefs.edit().putBoolean(KEY_STOP_ON_CLOSE, value).apply()
+    }
+
     /** Turning songs louder than YouTube's target down, so the volume stays even. Off unless turned on, since it makes songs quieter on a phone speaker. */
     private val _normalize = MutableStateFlow(prefs.getBoolean(KEY_NORMALIZE, false))
     val normalize: StateFlow<Boolean> = _normalize.asStateFlow()
@@ -227,6 +284,12 @@ class Preferences(context: Context) {
         const val KEY_DOWNLOAD_LYRICS = "download_lyrics"
         const val KEY_PENDING_DOWNLOADS = "pending_like_downloads"
         const val KEY_RESUME_ON_CONNECT = "resume_on_connect"
+        const val KEY_SKIP_SILENCE = "skip_silence"
+        const val KEY_LYRICS_LATIN = "lyrics_latin"
+        const val KEY_LYRICS_LINE = "lyrics_line"
+        const val KEY_LYRICS_AWAKE = "lyrics_awake"
+        const val KEY_PAUSE_ON_MUTE = "pause_on_mute"
+        const val KEY_STOP_ON_CLOSE = "stop_on_close"
     }
 }
 

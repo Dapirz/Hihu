@@ -13,7 +13,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import app.hihu.views.shared.SkeletonShelves
 import app.hihu.state.RecentSources
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.res.painterResource
+import app.hihu.ui.Icons
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +54,8 @@ fun HomeScreen(
     onSongs: (Song, List<Song>) -> Unit,
     onOpen: (Collection) -> Unit,
     onSettings: () -> Unit,
+    /** Plays the user's own songs in a random order; null hides the button, with nothing to play. */
+    onShuffle: (() -> Unit)? = null,
 ) {
     val m = HihuTheme.metrics
     val personal by home.personal.collectAsStateWithLifecycle()
@@ -78,57 +85,70 @@ fun HomeScreen(
     LaunchedEffect(home) { home.open() }
     LoadMoreNearEnd(list, more)
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenTitle(stringResource(R.string.brand), onSettings = onSettings, modifier = Modifier.padding(vertical = m.titleGap))
-        LazyColumn(state = list, contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())) {
-            if (recent.isNotEmpty() && recentAfter < 0) item(key = "recent-sources") { recentShelf() }
-            itemsIndexed(personal, key = { _, row -> row::class.simpleName.orEmpty() }) { index, row ->
-                val title = when (row) {
-                    is PersonalRow.KeepListening -> stringResource(R.string.home_keep_listening)
-                    is PersonalRow.MostPlayed -> stringResource(R.string.home_most_played)
-                    is PersonalRow.Forgotten -> stringResource(R.string.home_forgotten)
-                    is PersonalRow.Similar -> stringResource(R.string.home_similar, row.artist)
-                }
-                ShelfView(
-                    title = title,
-                    items = row.songs.map(SearchResult::Track),
-                    onSong = onSongs,
-                    onOpen = onOpen,
-                    menu = { song, _, dismiss -> CommonSongItems(song, dismiss) },
-                )
-                if (index == recentAfter && recent.isNotEmpty()) recentShelf()
-            }
-            if (releases.isNotEmpty()) {
-                item(key = "releases") {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            ScreenTitle(stringResource(R.string.brand), onSettings = onSettings, modifier = Modifier.padding(vertical = m.titleGap))
+            LazyColumn(state = list, contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())) {
+                if (recent.isNotEmpty() && recentAfter < 0) item(key = "recent-sources") { recentShelf() }
+                itemsIndexed(personal, key = { _, row -> row::class.simpleName.orEmpty() }) { index, row ->
+                    val title = when (row) {
+                        is PersonalRow.KeepListening -> stringResource(R.string.home_keep_listening)
+                        is PersonalRow.MostPlayed -> stringResource(R.string.home_most_played)
+                        is PersonalRow.Forgotten -> stringResource(R.string.home_forgotten)
+                        is PersonalRow.Similar -> stringResource(R.string.home_similar, row.artist)
+                    }
                     ShelfView(
-                        title = stringResource(R.string.home_new_releases),
-                        items = releases.map(SearchResult::Group),
+                        title = title,
+                        items = row.songs.map(SearchResult::Track),
                         onSong = onSongs,
                         onOpen = onOpen,
+                        menu = { song, _, dismiss -> CommonSongItems(song, dismiss) },
                     )
+                    if (index == recentAfter && recent.isNotEmpty()) recentShelf()
                 }
-            }
-            items(shelves.items, key = { "shelf:${it.title}" }) { shelf ->
-                ShelfView(
-                    title = shelf.title,
-                    items = shelf.items,
-                    onSong = onSongs,
-                    onOpen = onOpen,
-                    menu = { song, _, dismiss -> CommonSongItems(song, dismiss) },
-                )
-            }
-            when {
-                shelves.loading -> item(key = "loading") {
-                    SkeletonShelves()
-                }
-                shelves.failed -> item(key = "failed") {
-                    Column(Modifier.fillMaxWidth().padding(m.gapXl), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(R.string.home_failed))
-                        TextButton(onClick = home::refresh) { Text(stringResource(R.string.retry)) }
+                if (releases.isNotEmpty()) {
+                    item(key = "releases") {
+                        ShelfView(
+                            title = stringResource(R.string.home_new_releases),
+                            items = releases.map(SearchResult::Group),
+                            onSong = onSongs,
+                            onOpen = onOpen,
+                        )
                     }
                 }
+                items(shelves.items, key = { "shelf:${it.title}" }) { shelf ->
+                    ShelfView(
+                        title = shelf.title,
+                        items = shelf.items,
+                        onSong = onSongs,
+                        onOpen = onOpen,
+                        menu = { song, _, dismiss -> CommonSongItems(song, dismiss) },
+                    )
+                }
+                when {
+                    shelves.loading -> item(key = "loading") {
+                        SkeletonShelves()
+                    }
+                    shelves.failed -> item(key = "failed") {
+                        Column(Modifier.fillMaxWidth().padding(m.gapXl), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.home_failed))
+                            TextButton(onClick = home::refresh) { Text(stringResource(R.string.retry)) }
+                        }
+                    }
+                }
+                moreFooter(more)
             }
-            moreFooter(more)
+        }
+        // Above the mini player and the tabs, in the corner a thumb reaches.
+        onShuffle?.let { shuffle ->
+            FloatingActionButton(
+                onClick = shuffle,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = m.gapLg, bottom = contentPadding.calculateBottomPadding() + m.gapLg),
+            ) {
+                Icon(painterResource(Icons.shuffle), stringResource(R.string.home_shuffle), Modifier.size(m.iconMd))
+            }
         }
     }
 }

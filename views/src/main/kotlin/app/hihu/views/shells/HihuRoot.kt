@@ -262,6 +262,10 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
     val still = remember(app.playback) { app.playback.state.map { it.copy(positionMs = 0) }.distinctUntilChanged() }
     val now by still.collectAsStateWithLifecycle(app.playback.state.value.copy(positionMs = 0))
     val keptPlaylists by app.preferences.keptPlaylists.collectAsStateWithLifecycle()
+    // Home's shuffle button plays the hearts, or what was played lately when there are none.
+    val hearted by app.favorites.songs.collectAsStateWithLifecycle()
+    val played by app.history.recent.collectAsStateWithLifecycle()
+    val shufflePool = hearted.ifEmpty { played }
     // Each screen keeps what it saves, like how far its list is scrolled, while another covers it.
     val saved = rememberSaveableStateHolder()
     val openSettings = { navigator.push(Destination.Settings) }
@@ -352,6 +356,7 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                                 onSongs = playFromFeed,
                                 onOpen = openCollection,
                                 onSettings = openSettings,
+                                onShuffle = shufflePool.takeIf { it.isNotEmpty() }?.let { pool -> { app.playback.playAll(pool, shuffle = true) } },
                             )
                             Destination.Explore -> ExploreScreen(
                                 explore = app.explore,
