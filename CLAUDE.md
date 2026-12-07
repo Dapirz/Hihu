@@ -17,10 +17,12 @@ state/          app-wide state holders and all async work: Playback, Library, Se
                 Android's ICU, offline), Downloads (behind the DownloadEngine interface),
                 Account (the signed-in session, encrypted with the Android Keystore in SessionStore),
                 AccountLikes (signed in, a heart is also liked on the account, one way, through a queue),
-                HiddenSongs (songs never to come up again in a radio or on Home), LikedDownloads
+                HiddenSongs (songs and artists never to come up again in a radio or on Home),
+                Listening (how long each song is heard per day, and the statistics and streak from it), LikedDownloads
                 (hearted songs downloaded, over Wi-Fi or mobile data too), DownloadExtras (a download's cover and
                 lyrics kept for offline), KeptPlaylists (playlists kept downloaded in full, on Wi-Fi),
-                BugReport (the log a user shares for a bug)
+                BugReport (the log a user shares for a bug), StreamQuality (the quality each stream opens in,
+                with a pick for the playing song only, read by the resolver through the app)
 music/          models and provider interfaces only (Song, Collection, Page, SongLibrary, MusicSearch,
                 MusicBrowse, MusicAccount, StreamResolver), pure Kotlin
 music/local/    the MediaStore provider
@@ -64,7 +66,10 @@ views → ui, router
   it opens. Never resolve stream URLs ahead of time in `state`: they expire.
 - The player reads through `Offline.playerSource`, a read-only cache in front of that resolving
   source. A downloaded song is stored under its song URI (`hihu-yt://<id>`), so it plays from the
-  cache with no network and no resolving; anything else streams and is not kept.
+  cache with no network and no resolving. A provider song that is not downloaded streams through
+  a second cache, `streamed` (200 MB, least recently played let go first, off in Settings), keyed
+  by its URI and quality; one kept only in part from an earlier run is fetched again whole, since
+  a new stream URL may not be the same file byte for byte. Local files and broadcasts are not kept.
 - A live broadcast has no file. Asked for under its plain URI, the resolver throws
   `LiveStreamException`; the service then opens it again under `LiveStreams.uriOf` as HLS, which
   resolves to the broadcast's playlist (sound and picture apart; video tracks are turned off).
@@ -92,7 +97,8 @@ one and falls back to the anonymous client, so a feature never assumes it is sig
   come from `MaterialTheme.colorScheme`. A new size goes into `ui/Metrics.kt`.
 - **Every user-facing string is a resource.** English in `values/strings.xml`, Indonesian in
   `values-in/strings.xml`. Counts use plurals. Log messages stay in English, prefixed by
-  subsystem (`"playback: …"`).
+  subsystem (`"playback: …"`). A new language also goes into `app/src/main/res/xml/locales_config.xml`,
+  which lists the languages for Android's per-app language page; English is the fallback.
 - **Every interactive element has a label.** Icon buttons take a `contentDescription` from a
   string resource; custom clickables add one through `semantics`.
 - **Icons are drawables in `ui/src/main/res/drawable`**, exposed through `ui.Icons`.

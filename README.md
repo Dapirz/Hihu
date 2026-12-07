@@ -29,7 +29,8 @@ Early. What works today:
 - browse the music files on your phone, and play or shuffle all of them
 - mini player and full-screen player tinted by the cover, with seek, shuffle and repeat; swipe
   either to change songs, pull the player down to close it, and turn the phone on its side for
-  the cover beside the controls
+  the cover beside the controls; a title too long for the mini player runs across it while the
+  song plays
 - a stream that drops is tried again by itself, and waits for the network when the phone is
   offline
 - favourites, your own playlists, play history, and a queue you can reorder that is still
@@ -38,7 +39,10 @@ Early. What works today:
   can be taken out of the history
 - a shuffle button on Home plays your favourites in a random order, or what you played lately
   when you have none
-- hide a song you don't want to hear: it leaves the queue and stays out of radios and Home
+- hide a song you don't want to hear, or every song by an artist: they leave the queue and stay
+  out of radios and Home
+- song info from a song's menu: where it plays from, its format, and how much volume
+  normalization turns it down
 - start a radio from any song, and share a song's YouTube Music link
 - paste a YouTube or YouTube Music link into search to find that song or open that playlist,
   or search YouTube Music's playlists by name
@@ -67,14 +71,24 @@ Early. What works today:
   letters under each line, worked out on the phone. Breaks with no singing show as dots. Copy
   or share the lyrics as text, keep the screen on while they are open, and optionally show the
   line being sung small under the title in the player
-- the player shows how the song is coded, like "Opus"
-- even out volume (off by default): songs mastered louder than YouTube's usual level are
+- the player shows how the song is coded and the quality it streams in, like "Opus · High";
+  tap it to play just that song in another quality
+- volume normalization (off by default): songs mastered louder than YouTube's usual level are
   turned down
 - optionally, skip the silent stretches inside a song, pause when the media volume goes down
   to zero (and play on when it comes up), and stop the music when Hihu is swiped away
-- light or dark theme, and three streaming qualities, set apart for Wi-Fi and mobile data
+- light or dark theme, pure black for AMOLED screens, a colour of your choice or, optionally,
+  colours taken from the cover of the song playing, which change gently from song to song
+- in English or Indonesian, following the phone's language, or picked for Hihu alone from
+  Settings (Android 13 and newer); any other language shows English
+- three streaming qualities, set apart for Wi-Fi and mobile data
 - fits small windows, like Samsung's pop-up view over a game, by drawing everything smaller
-- notification, lockscreen and headset controls; a headset's play button picks up the last
+- play faster or slower and higher or lower, from the player's menu
+- listening stats in the library: your streak of days with music, time listened, and top songs
+  and artists for the last week, month, year or all time, counted on the phone only
+- songs played lately are kept on the phone, up to 200 MB, so playing them again uses no data
+- notification, lockscreen and headset controls, with a heart to add the song to your
+  favourites; a headset's play button picks up the last
   queue after Hihu was closed, and optionally a paused song carries on when headphones connect
 
 - optionally, sign in to YouTube Music: your account's playlists, albums and artists in the
