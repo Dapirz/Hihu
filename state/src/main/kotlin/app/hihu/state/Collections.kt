@@ -4,15 +4,48 @@ import app.hihu.music.Collection
 import app.hihu.music.MusicBrowse
 import app.hihu.music.Song
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /** An open album or artist: what it is, and its songs as they load. */
-class OpenCollection(val collection: Collection, private val pager: Pager<Song>) {
+class OpenCollection(val collection: Collection, private val pager: Pager<Song>, private val scope: CoroutineScope) {
     val songs: StateFlow<Paged<Song>> = pager.state
 
     fun loadMore() = pager.loadMore()
 
     fun retry() = pager.retry()
+
+    private var gathering: Job? = null
+    private val _gatheringAll = MutableStateFlow(false)
+
+    /** True while [withAll] loads the pages not loaded yet. */
+    val gatheringAll: StateFlow<Boolean> = _gatheringAll.asStateFlow()
+
+    /**
+     * Hands every song of the collection to [use], loading first the pages the list has not
+     * reached, so playing it queues all of it and not one page. A page that cannot be loaded ends
+     * the list there. A newer call replaces this one.
+     */
+    fun withAll(use: (List<Song>) -> Unit) {
+        gathering?.cancel()
+        gathering = scope.launch {
+            _gatheringAll.value = true
+            try {
+                while (true) {
+                    val now = pager.state.value
+                    if (!now.hasMore || now.moreFailed) break
+                    pager.loadMore()
+                    pager.awaitIdle()
+                }
+                use(pager.state.value.items)
+            } finally {
+                _gatheringAll.value = false
+            }
+        }
+    }
 }
 
 /**
@@ -34,7 +67,7 @@ class Collections(private val source: MusicBrowse, private val scope: CoroutineS
         return open.getOrPut(collection.id) {
             val pager = Pager<Song>(scope, Song::id, "collection")
             pager.load { source.songs(collection) }
-            OpenCollection(collection, pager)
+            OpenCollection(collection, pager, scope)
         }
     }
 

@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** Where one song's download is. [percent] runs from 0 to 100 while downloading. */
+/** Where one song's download is. [percent] runs from 0 to 100: how much is stored, also while it waits. */
 data class DownloadProgress(val status: DownloadStatus, val percent: Float = 0f)
 
 enum class DownloadStatus { Queued, Downloading, Done, Failed }
@@ -35,7 +35,11 @@ interface DownloadEngine {
      */
     val live: StateFlow<Set<String>>
 
-    fun start(song: Song)
+    /**
+     * Starts downloading [song]. One that is [wifiOnly] goes on only while the network costs
+     * nothing per byte: it waits on mobile data, and stops there if Wi-Fi drops midway.
+     */
+    fun start(song: Song, wifiOnly: Boolean)
 
     fun remove(songId: String)
 
@@ -59,14 +63,27 @@ class Downloads(private val engine: DownloadEngine, private val store: Store, pr
     /** Space used, refreshed by [measure]. */
     val bytes: StateFlow<Long> = _bytes.asStateFlow()
 
+    private val _loaded = MutableStateFlow(false)
+
+    /** Whether [songs] has been read from the database once; empty before that means unknown. */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
     init {
         scope.launch {
             reload()
+            _loaded.value = true
             // A song saved here that the engine never heard of, its start lost to a closed app,
-            // is asked for again.
+            // is asked for again. Only a heart or a kept playlist starts one in the background,
+            // so it waits for Wi-Fi, as those do.
             engine.loaded.first { it }
             val known = engine.progress.value
-            _songs.value.filter { it.id !in known && engine.supports(it) }.forEach(engine::start)
+            _songs.value.filter { it.id !in known && engine.supports(it) }.forEach { engine.start(it, wifiOnly = true) }
+            // And one the engine holds that is no longer saved here, its removal lost to a closed
+            // app, would take space with no row to remove it from. The engine is read first: a
+            // download is saved here before the engine hears of it, so none is caught starting.
+            val held = known.keys
+            val saved = store.run { db -> db.rawQuery("SELECT song_id FROM downloads", null).all { it.getString(0) }.toHashSet() }
+            (held - saved).forEach(engine::remove)
         }
         // A broadcast that came in unmarked, through a heart, a kept playlist or the menu, leaves
         // the list, so it is not asked for again at the next start.
@@ -84,8 +101,11 @@ class Downloads(private val engine: DownloadEngine, private val store: Store, pr
     /** Whether [song] can be downloaded: a live broadcast has no end to download up to. */
     fun supports(song: Song) = !song.live && song.id !in engine.live.value && engine.supports(song)
 
-    /** Downloads the songs that can be, skipping the ones already saved; a failed one starts again. */
-    fun download(songs: List<Song>) {
+    /**
+     * Downloads the songs that can be, skipping the ones already saved; a failed one starts again.
+     * [wifiOnly] ones download only on a network that costs nothing per byte.
+     */
+    fun download(songs: List<Song>, wifiOnly: Boolean = false) {
         val saved = _songs.value.mapTo(HashSet(), Song::id)
         val failed = engine.progress.value.filterValues { it.status == DownloadStatus.Failed }.keys
         val fresh = songs.filter { supports(it) && (it.id !in saved || it.id in failed) }
@@ -100,7 +120,7 @@ class Downloads(private val engine: DownloadEngine, private val store: Store, pr
                     }, SQLiteDatabase.CONFLICT_IGNORE)
                 }
             }
-            fresh.forEach(engine::start)
+            fresh.forEach { engine.start(it, wifiOnly) }
             reload()
         }
     }

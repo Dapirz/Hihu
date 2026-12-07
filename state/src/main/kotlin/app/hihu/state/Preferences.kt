@@ -215,7 +215,6 @@ class Preferences(context: Context) {
         if (!value) setPendingDownloads(emptySet())
     }
 
-    /** Downloading hearted songs on mobile data too, not only on Wi-Fi. Off by default. */
     private val _keptPlaylists = MutableStateFlow(readKept())
 
     /** The playlists kept downloaded in full, by id. */
@@ -253,6 +252,7 @@ class Preferences(context: Context) {
         prefs.edit().putBoolean(KEY_DOWNLOAD_LYRICS, value).apply()
     }
 
+    /** Downloading hearted songs on mobile data too, not only on Wi-Fi. Off by default. */
     private val _downloadLikesMobile = MutableStateFlow(prefs.getBoolean(KEY_DOWNLOAD_LIKES_MOBILE, false))
     val downloadLikesMobile: StateFlow<Boolean> = _downloadLikesMobile.asStateFlow()
 

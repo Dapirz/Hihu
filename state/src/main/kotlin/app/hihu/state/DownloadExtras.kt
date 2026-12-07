@@ -6,13 +6,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
  * Keeps on the phone what a downloaded song shows besides its sound: its cover and its lyrics,
  * each when its setting is on, so the song looks the same offline. They are kept once a download
  * is done, for downloads made before this existed too, and let go when the download is removed.
- * [keepCover] and [forgetCover] come from the app, since covers are the views' own cache.
+ * [keepCover], [forgetCover] and [sweepCovers] come from the app, since covers are the views' own cache.
  */
 class DownloadExtras(
     private val downloads: Downloads,
@@ -20,6 +21,8 @@ class DownloadExtras(
     private val preferences: Preferences,
     private val keepCover: suspend (uri: String) -> Unit,
     private val forgetCover: (uri: String) -> Unit,
+    /** Lets go of every kept cover but those of these URIs. */
+    private val sweepCovers: suspend (keep: Collection<String>) -> Unit,
     private val scope: CoroutineScope,
 ) {
     /** Songs whose extras are kept, or tried and failed, this run; a failed one is tried next run. */
@@ -32,6 +35,8 @@ class DownloadExtras(
 
     init {
         scope.launch {
+            downloads.loaded.first { it }
+            sweep()
             combine(downloads.songs, downloads.progress) { songs, progress -> songs to progress }.collect { (songs, progress) ->
                 update(songs, progress)
             }
@@ -57,7 +62,35 @@ class DownloadExtras(
         }
     }
 
+    /**
+     * Lets go of covers and lyrics kept for downloads removed while this was not watching, as when
+     * the app was closed meanwhile. Runs before any is kept this run, so none is caught half-written.
+     */
+    private suspend fun sweep() {
+        val songs = downloads.songs.value
+        try {
+            lyrics.forgetAllBut(songs.mapTo(HashSet(), Song::id))
+            sweepCovers(songs.mapNotNullTo(HashSet(), Song::artworkUri))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "downloads: cannot sweep kept covers and lyrics", e)
+        }
+    }
+
+    private fun stillDownloaded(id: String) = downloads.songs.value.any { it.id == id }
+
+    /**
+     * Keeps [song]'s cover and lyrics. A download removed while they are fetched has them let go
+     * again at the end, since its removal may have been seen before they were written.
+     */
     private suspend fun keep(song: Song) {
+        if (!stillDownloaded(song.id)) return
+        keepEach(song)
+        if (!stillDownloaded(song.id)) forget(song, downloads.songs.value)
+    }
+
+    private suspend fun keepEach(song: Song) {
         if (preferences.downloadCovers.value) song.artworkUri?.let { uri ->
             try {
                 keepCover(uri)

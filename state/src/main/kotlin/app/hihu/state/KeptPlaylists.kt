@@ -43,7 +43,7 @@ class KeptPlaylists(
         job = scope.launch {
             try {
                 val songs = kept.flatMap { playlists.songsOf(it) }.distinctBy { it.id }
-                if (songs.isNotEmpty()) downloads.download(songs)
+                if (songs.isNotEmpty()) downloads.download(songs, wifiOnly = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

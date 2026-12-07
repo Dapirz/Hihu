@@ -14,6 +14,8 @@ import kotlinx.coroutines.launch
  * The quality each streamed song opens in: the one Settings give for the network in use, unless
  * the user picked another for the song playing, from the player. A pick holds for that song only,
  * through seeks and repeats, and goes as soon as another song plays; Settings never change.
+ * A song keeps the quality it first opened in while it plays, so a seek after the network or
+ * Settings change reads the same stream the player has mapped, not another one.
  */
 class StreamQuality(
     private val playback: Playback,
@@ -27,6 +29,14 @@ class StreamQuality(
     @Volatile
     private var pick: Pick? = null
 
+    /**
+     * The quality each song opened in, held while it plays and the next one loads ahead; read
+     * and written on the loading thread, cleared on the main one.
+     */
+    private val held = object : LinkedHashMap<String, AudioQuality>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AudioQuality>) = size > KEEP
+    }
+
     private val _opened = MutableStateFlow<Map<String, AudioQuality>>(emptyMap())
 
     /**
@@ -39,13 +49,15 @@ class StreamQuality(
         scope.launch {
             playback.state.map { it.song?.uri }.distinctUntilChanged().collect { uri ->
                 if (uri != pick?.uri) pick = null
+                // A song played again later opens in the quality of that time.
+                synchronized(held) { held.keys.retainAll(setOfNotNull(uri)) }
             }
         }
     }
 
     /** The quality to open [uri] in, noted for the player's label. Called on the player's loading thread. */
     fun resolving(uri: String): AudioQuality {
-        val quality = pick?.takeIf { it.uri == uri }?.quality ?: default()
+        val quality = pick?.takeIf { it.uri == uri }?.quality ?: synchronized(held) { held.getOrPut(uri, default) }
         // Newest last, so the oldest are the ones that go.
         _opened.update { last -> (last - uri + (uri to quality)).entries.toList().takeLast(KEEP).associate { it.key to it.value } }
         return quality
@@ -55,6 +67,7 @@ class StreamQuality(
     fun choose(quality: AudioQuality) {
         val uri = playback.state.value.song?.uri ?: return
         pick = Pick(uri, quality)
+        synchronized(held) { held[uri] = quality }
         playback.reopen()
     }
 

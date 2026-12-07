@@ -97,6 +97,11 @@ class Pager<T>(
         }
     }
 
+    /** Waits for the page being loaded, if one is, so a caller can load to the end. */
+    suspend fun awaitIdle() {
+        job?.join()
+    }
+
     /** Loads the first page again after it failed. */
     fun retry() {
         first?.let(::load)

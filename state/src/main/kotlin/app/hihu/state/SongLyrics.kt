@@ -33,7 +33,6 @@ data class LyricsState(
     val songId: String? = null,
     val lyrics: Lyrics? = null,
     val loading: Boolean = false,
-    val missing: Boolean = false,
     val failed: Boolean = false,
     val offsetMs: Long = 0,
     /** The lyrics again in Latin letters, when some of them are in another script. */
@@ -153,36 +152,42 @@ class SongLyrics(
             return
         }
         val cached = cache.get(song.id)
-        _state.value = when (cached) {
-            null -> LyricsState(song.id, loading = true)
-            // Its Latin lines were worked out when it was first found.
-            else -> LyricsState(song.id, cached.lyrics, missing = cached.lyrics == null, latin = cached.latin)
-        }
+        _state.value = LyricsState(song.id, loading = true)
         job = scope.launch {
+            // Read before any line shows, so a tap on the timing starts from the saved one.
             val offset = offsetOf(song.id)
             if (cached != null) {
-                _state.value = _state.value.copy(offsetMs = offset)
+                // Its Latin lines were worked out when it was first found.
+                _state.value = LyricsState(song.id, cached.lyrics, offsetMs = offset, latin = cached.latin)
                 return@launch
             }
-            // Kept with a download: shown from the phone, with or without a network.
-            savedOf(song.id)?.let { found ->
-                val latin = withContext(Dispatchers.Default) { found.latin }
-                cache.put(song.id, found)
-                _state.value = LyricsState(song.id, found.lyrics, missing = found.lyrics == null, offsetMs = offset, latin = latin)
-                return@launch
-            }
+            // Kept with a download: shown from the phone, with or without a network. Kept without
+            // timing, or as having none, the providers are asked again, and the kept ones stand in
+            // when they have nothing better or cannot be reached.
+            val saved = savedOf(song.id)
+            if (saved != null && saved.lyrics?.synced != null) return@launch show(song.id, saved, offset)
             try {
-                val found = Found(source.lyrics(withLength(song)))
-                val latin = withContext(Dispatchers.Default) { found.latin }
-                cache.put(song.id, found)
-                _state.value = LyricsState(song.id, found.lyrics, missing = found.lyrics == null, offsetMs = offset, latin = latin)
+                val lyrics = source.lyrics(withLength(song))
+                val found = when (saved != null && lyrics?.synced == null && saved.lyrics != null) {
+                    true -> saved
+                    false -> Found(lyrics)
+                }
+                if (saved != null && found !== saved) write(song.id, lyrics)
+                show(song.id, found, offset)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (saved != null) return@launch show(song.id, saved, offset)
                 Log.w(TAG, "lyrics: cannot fetch lyrics", e)
                 _state.value = LyricsState(song.id, failed = true, offsetMs = offset)
             }
         }
+    }
+
+    private suspend fun show(songId: String, found: Found, offset: Long) {
+        val latin = withContext(Dispatchers.Default) { found.latin }
+        cache.put(songId, found)
+        _state.value = LyricsState(songId, found.lyrics, offsetMs = offset, latin = latin)
     }
 
     /**
@@ -191,13 +196,29 @@ class SongLyrics(
      */
     suspend fun keep(song: Song) {
         if (savedOf(song.id) != null) return
-        val lyrics = source.lyrics(song)
+        write(song.id, source.lyrics(sized(song)))
+    }
+
+    /**
+     * [song] with the length the player knows when it is the one playing. A song saved from a feed
+     * may have none, and without it the timed lyrics from LRCLIB are not used.
+     */
+    private fun sized(song: Song): Song {
+        if (song.durationMs > 0) return song
+        val now = playback.state.value
+        return when (now.songId == song.id && now.durationMs > 0) {
+            true -> song.copy(durationMs = now.durationMs)
+            false -> song
+        }
+    }
+
+    private suspend fun write(songId: String, lyrics: Lyrics?) {
         store.run { db ->
             db.insertWithOnConflict(
                 "saved_lyrics",
                 null,
                 ContentValues().apply {
-                    put("song_id", song.id)
+                    put("song_id", songId)
                     put("synced", lyrics?.synced?.joinToString("\n") { "${it.timeMs}\t${it.text.replace('\n', ' ')}" })
                     put("plain", lyrics?.plain)
                     put("source", lyrics?.source)
@@ -211,6 +232,14 @@ class SongLyrics(
     /** Lets go of the kept lyrics of the song [songId], once its download is removed. */
     suspend fun forget(songId: String) {
         store.run { db -> db.delete("saved_lyrics", "song_id = ?", arrayOf(songId)) }
+    }
+
+    /** Lets go of the kept lyrics of every song but [songIds], the ones still downloaded. */
+    suspend fun forgetAllBut(songIds: Set<String>) {
+        store.transaction { db ->
+            val kept = db.rawQuery("SELECT song_id FROM saved_lyrics", null).all { it.getString(0) }
+            kept.filterNot { it in songIds }.forEach { db.delete("saved_lyrics", "song_id = ?", arrayOf(it)) }
+        }
     }
 
     /** The lyrics kept for [songId], none found included, or null when nothing is kept. */

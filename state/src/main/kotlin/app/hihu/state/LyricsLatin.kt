@@ -11,8 +11,8 @@ import app.hihu.music.Lyrics
 data class LyricsLatin(val synced: List<String?>?, val plain: List<String?>?)
 
 /**
- * Writes lyrics in Latin letters with the phone's own ICU transliterators, offline. Japanese is
- * told apart by its kana: there only the kana are written out, since its kanji would come out as
+ * Writes lyrics in Latin letters with the phone's own ICU transliterators, offline. A Japanese line
+ * is told apart by its kana: there only the kana are written out, since its kanji would come out as
  * Chinese readings, and stay as they are. Korean, Chinese (as pinyin), Cyrillic, Thai and the
  * other scripts ICU knows come out whole.
  */
@@ -22,9 +22,17 @@ object LyricsLatinizer {
         if (lyrics == null) return null
         val lines = lyrics.synced?.map { it.text }.orEmpty() + lyrics.plain?.lines().orEmpty()
         if (lines.none(::needsLatin)) return null
-        val japanese = lines.any { line -> line.any(::isKana) }
-        val writer = Transliterator.getInstance(if (japanese) JAPANESE else ANY)
-        fun latin(line: String): String? = line.takeIf(::needsLatin)?.let(writer::transliterate)?.trim()?.takeIf { it != line.trim() }
+        // Picked line by line, so one Japanese word in a Chinese song does not leave the rest unwritten.
+        val japanese by lazy { Transliterator.getInstance(JAPANESE) }
+        val any by lazy { Transliterator.getInstance(ANY) }
+        fun latin(line: String): String? {
+            if (!needsLatin(line)) return null
+            val writer = when (line.any(::isKana)) {
+                true -> japanese
+                false -> any
+            }
+            return writer.transliterate(line).trim().takeIf { it != line.trim() }
+        }
         return LyricsLatin(
             synced = lyrics.synced?.map { latin(it.text) },
             plain = lyrics.plain?.lines()?.map(::latin),

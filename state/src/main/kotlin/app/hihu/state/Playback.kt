@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -32,6 +33,11 @@ data class NowPlaying(
     val song: Song? = null,
     val index: Int = -1,
     val isPlaying: Boolean = false,
+    /**
+     * Whether the play button offers a pause: playing, or about to once it has loaded, as the
+     * notification decides. [isPlaying] is false while a song still buffers.
+     */
+    val showsPause: Boolean = false,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val hasPrevious: Boolean = false,
@@ -44,6 +50,8 @@ data class NowPlaying(
     val live: Boolean = false,
     /** How what plays is coded, once the player has opened it. */
     val format: StreamFormat? = null,
+    /** How fast the song plays, 1 at its recorded speed. */
+    val speed: Float = 1f,
 ) {
     /** Whether what plays is the music video of a pair, as opposed to its album version. */
     val isVideo: Boolean get() = song != null && versions?.isVideo(song.id) == true
@@ -96,13 +104,23 @@ class Playback(
     private var pending: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var ticker: Job? = null
+
+    /** Saves the position every so often while something plays, on screen or not. */
+    private var keeping: Job? = null
     private var saving: Job? = null
     private var restoring: Job? = null
+
+    /** The last tap that came while the controller was still connecting, and when; run once it is there. */
+    private var waiting: (() -> Unit)? = null
+    private var waitingSince = 0L
     private var lastStarted: String? = null
     private var visible = false
 
     /** The pairs found this run, under both of their ids. Read and written on the main thread only. */
     private val pairs = HashMap<String, Versions>()
+
+    /** How many player screens show the version switch; read and written on the main thread only. */
+    private var versionWatchers = 0
 
     /** Music videos to play as videos for the rest of the run: picked as one, or switched to. */
     private val keptVideos = HashSet<String>()
@@ -143,7 +161,8 @@ class Playback(
         val length = knownLength?.takeIf { it.first == id }?.second ?: return
         if (length < LONG_TRACK_MS) return
         if (positionMs >= length - RESUME_MARGIN_MS) return forgetResume(id)
-        if (positionMs < RESUME_MARGIN_MS) return
+        // Left near its start: it starts over next time, not at a place from before.
+        if (positionMs < RESUME_MARGIN_MS) return forgetResume(id)
         resumeAt[id] = positionMs
         scope.launch {
             runCatching { saved.keepResume(id, positionMs, RESUME_KEEP) }
@@ -180,12 +199,11 @@ class Playback(
 
         // The track left behind: kept where it was if it is long, forgotten if it played to its end.
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-            if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex) return
             val id = oldPosition.mediaItem?.mediaId ?: return
-            when (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
-                true -> forgetResume(id)
-                false -> rememberResume(id, oldPosition.positionMs)
-            }
+            // Played to its end, looped by repeat one too, which stays on the same item.
+            if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) return forgetResume(id)
+            if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex) return
+            rememberResume(id, oldPosition.positionMs)
         }
 
         override fun onEvents(player: Player, events: Player.Events) {
@@ -266,7 +284,33 @@ class Playback(
             readQueue()
             sync()
             if (built.mediaItemCount == 0) restore()
+            runWaiting()
         }, context.mainExecutor)
+    }
+
+    /**
+     * Keeps [action], asked for while the controller is still connecting, to run once it is there,
+     * so a tap right after Hihu opens is not lost. A later one replaces it.
+     */
+    private fun later(action: () -> Unit) {
+        waiting = action
+        waitingSince = SystemClock.elapsedRealtime()
+        connect()
+    }
+
+    /**
+     * Runs the tap kept by [later], after a saved queue being put back, so Play has a song. One
+     * older than [WAIT_MS] is dropped: the moment for it has passed.
+     */
+    private fun runWaiting() {
+        val run = waiting ?: return
+        waiting = null
+        if (SystemClock.elapsedRealtime() - waitingSince > WAIT_MS) return
+        val putBack = restoring
+        when (putBack?.isActive == true) {
+            true -> putBack.invokeOnCompletion { context.mainExecutor.execute { if (controller != null) run() } }
+            false -> run()
+        }
     }
 
     /** Releases the binding once the UI is hidden and nothing is playing any more. */
@@ -274,6 +318,7 @@ class Playback(
         if (visible) return
         val c = controller
         if (c != null && keepsPlaying(c)) return
+        saveQueueNow()
         savePosition()
         c?.currentMediaItem?.mediaId?.let { rememberResume(it, c.currentPosition) }
         restoring?.cancel()
@@ -283,8 +328,22 @@ class Playback(
     }
 
     private fun forget() {
+        // A lookup left running would act on the next controller, long after the tap it came from.
+        starting?.cancel()
+        starting = null
+        startingId = null
+        onChecked = null
+        ahead?.cancel()
+        ahead = null
+        aheadId = null
+        pairing?.cancel()
+        pairing = null
+        pairingId = null
+        waiting = null
         ticker?.cancel()
         ticker = null
+        keeping?.cancel()
+        keeping = null
         pending = null
         controller = null
     }
@@ -292,9 +351,18 @@ class Playback(
     /** Whether [player] is playing or about to, as opposed to paused, stopped or at the end. */
     private fun keepsPlaying(player: Player) = player.playWhenReady && player.playbackState != Player.STATE_ENDED
 
+    /**
+     * Whether [player] is playing or loading to play, so its button offers a pause; the same
+     * rule as Media3's notification. Stopped by an error, held back by a call, or at the end, it offers play.
+     */
+    private fun showsPause(player: Player) = player.playWhenReady &&
+        player.playbackState != Player.STATE_IDLE &&
+        player.playbackState != Player.STATE_ENDED &&
+        player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+
     /** Replaces the queue with [songs] and starts playing at [start], turning shuffle on or off if [shuffle] says. */
     fun play(songs: List<Song>, start: Int, shuffle: Boolean? = null) {
-        val c = controller ?: return
+        val c = controller ?: return later { play(songs, start, shuffle) }
         restoring?.cancel()
         shuffle?.let { c.shuffleModeEnabled = it }
         generation++
@@ -309,7 +377,7 @@ class Playback(
 
     /** Plays the whole of [songs], from the top or in a random order. */
     fun playAll(songs: List<Song>, shuffle: Boolean) {
-        val c = controller ?: return
+        val c = controller ?: return later { playAll(songs, shuffle) }
         if (songs.isEmpty()) return
         c.shuffleModeEnabled = shuffle
         play(songs, if (shuffle) songs.indices.random() else 0)
@@ -363,7 +431,7 @@ class Playback(
 
     /** Jumps to the song at [index] in [queue] and plays it. */
     fun skipTo(index: Int) {
-        val c = controller ?: return
+        val c = controller ?: return later { skipTo(index) }
         if (index !in 0 until c.mediaItemCount) return
         val target = toSong(c.getMediaItemAt(index))
         // What plays goes on until the target is the recording it should play as.
@@ -465,8 +533,11 @@ class Playback(
     }
 
     fun toggle() {
-        val c = controller ?: return
-        if (c.isPlaying) return c.pause()
+        val c = controller ?: return later(::toggle)
+        // A song still loading stops too: the button shows a pause for it.
+        if (showsPause(c)) return c.pause()
+        // At the end of the queue, Play plays its last song again rather than nothing.
+        if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition()
         // A restored queue is not prepared until it is played, so opening the app costs no data.
         if (c.playbackState != Player.STATE_IDLE) return c.play()
         val current = c.currentMediaItem?.let(::toSong) ?: return
@@ -560,8 +631,23 @@ class Playback(
         val c = controller ?: return
         val current = c.currentMediaItem?.let(::toSong) ?: return
         if (current.id != startingId && needsCheck(current)) whenChecked(current) {}
-        pair(current)
+        // Each lookup is a search; with the swap off it is only for the switch, so only while it shows.
+        if (albumVersions.value || versionWatchers > 0) pair(current)
         lookAhead(c)
+    }
+
+    /**
+     * Marks the version switch as shown, so the playing track's other version is looked up even
+     * with the swap off; call the returned function when it no longer shows. Main thread only.
+     */
+    fun watchVersions(): () -> Unit {
+        versionWatchers++
+        if (versionWatchers == 1) controller?.currentMediaItem?.let(::toSong)?.let(::pair)
+        var stopped = false
+        return {
+            if (!stopped) versionWatchers--
+            stopped = true
+        }
     }
 
     /** Looks up the other version of [song] without changing what plays, so the switch shows for songs too. */
@@ -627,11 +713,24 @@ class Playback(
         return (0 until c.mediaItemCount).firstOrNull { c.getMediaItemAt(it).mediaId == id } ?: -1
     }
 
-    fun next() = controller?.seekToNextMediaItem() ?: Unit
+    fun next() {
+        val c = controller ?: return later(::next)
+        c.seekToNextMediaItem()
+    }
 
-    fun previous() = controller?.seekToPrevious() ?: Unit
+    fun previous() {
+        val c = controller ?: return later(::previous)
+        c.seekToPrevious()
+    }
 
-    fun seekTo(positionMs: Long) = controller?.seekTo(positionMs) ?: Unit
+    /**
+     * Moves the playing song to [positionMs]. Named by its index, since a restored queue that is
+     * not prepared yet does not allow a seek within the song and would drop it without a word.
+     */
+    fun seekTo(positionMs: Long) {
+        val c = controller ?: return later { seekTo(positionMs) }
+        c.seekTo(c.currentMediaItemIndex, positionMs)
+    }
 
     /**
      * Opens the song playing again where it is, so its stream is fetched anew, as after another
@@ -657,8 +756,10 @@ class Playback(
             song = song,
             index = c.currentMediaItemIndex.takeIf { song != null } ?: -1,
             isPlaying = c.isPlaying,
+            showsPause = showsPause(c),
             positionMs = c.currentPosition.coerceAtLeast(0),
-            durationMs = c.duration.takeIf { it > 0 && !live } ?: 0,
+            // Before a restored queue is prepared the player has no length; the song's own stands in.
+            durationMs = c.duration.takeIf { it > 0 && !live } ?: song?.durationMs?.takeIf { it > 0 && !live } ?: 0,
             hasPrevious = song != null,
             hasNext = c.hasNextMediaItem(),
             shuffle = c.shuffleModeEnabled,
@@ -666,11 +767,19 @@ class Playback(
             versions = song?.let { pairs[it.id] },
             live = live,
             format = formatOf(c),
+            speed = c.playbackParameters.speed,
         )
         // A video about to give way to its album version is not one the listener heard.
         if (c.isPlaying && song != null && song.id != lastStarted && song.id != startingId) {
             lastStarted = song.id
             onSongStarted(song)
+        }
+        when (c.isPlaying) {
+            true -> if (keeping?.isActive != true) keeping = scope.launch { keepPosition() }
+            false -> {
+                keeping?.cancel()
+                keeping = null
+            }
         }
         when (c.isPlaying && visible) {
             true -> if (ticker?.isActive != true) ticker = scope.launch { tick() }
@@ -703,22 +812,66 @@ class Playback(
             delay(SAVE_DELAY_MS)
             // Read when written, so a song that started during the wait is not saved as the old one.
             val c = controller ?: return@launch
-            val snapshot = QueueSnapshot(_queue.value, c.currentMediaItemIndex, c.currentPosition, c.shuffleModeEnabled, repeatOf(c.repeatMode))
-            try {
-                saved.save(snapshot)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "playback: cannot save the queue", e)
-            }
+            writeQueue(snapshotOf(c))
         }
+    }
+
+    /**
+     * Writes a queue change still waiting in [saveQueue] at once, read from the player as it is
+     * now, before the controller goes or the service stops; otherwise the saved index would point
+     * into the queue as it was.
+     */
+    private fun saveQueueNow() {
+        if (saving?.isActive != true) return
+        saving?.cancel()
+        val c = controller ?: return
+        val snapshot = snapshotOf(c)
+        saving = scope.launch { writeQueue(snapshot) }
+    }
+
+    private fun snapshotOf(c: Player) =
+        QueueSnapshot(_queue.value, c.currentMediaItemIndex, positionToKeep(c), c.shuffleModeEnabled, repeatOf(c.repeatMode))
+
+    private suspend fun writeQueue(snapshot: QueueSnapshot) {
+        try {
+            saved.save(snapshot)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "playback: cannot save the queue", e)
+        }
+    }
+
+    /**
+     * Saves where playback is now, as [savePosition] does, and where a long track was left.
+     * For the service to call before it releases the player.
+     */
+    fun flush() {
+        val c = controller ?: return
+        saveQueueNow()
+        savePosition()
+        c.currentMediaItem?.mediaId?.let { rememberResume(it, c.currentPosition) }
+    }
+
+    /** Saves the position every so often while playing, so a process that dies without a pause still has it. */
+    private suspend fun keepPosition() {
+        while (scope.isActive) {
+            delay(POSITION_SAVE_MS)
+            flush()
+        }
+    }
+
+    /** Where the queue is to be picked up again: a queue that ran out starts its last song over, not at its end. */
+    private fun positionToKeep(c: Player): Long = when (c.playbackState) {
+        Player.STATE_ENDED -> 0L
+        else -> c.currentPosition
     }
 
     private fun savePosition() {
         val c = controller ?: return
         if (c.mediaItemCount == 0) return
         val index = c.currentMediaItemIndex
-        val position = c.currentPosition
+        val position = positionToKeep(c)
         scope.launch {
             runCatching { saved.savePosition(index, position) }.onFailure { Log.w(TAG, "playback: cannot save the position", it) }
         }
@@ -760,7 +913,10 @@ class Playback(
         const val TAG = "Hihu"
         const val TICK_MS = 500L
         const val SAVE_DELAY_MS = 500L
+        const val POSITION_SAVE_MS = 15_000L
         const val RECONNECT_MS = 2_000L
+        /** How long a tap made before the controller connected may wait for it. */
+        const val WAIT_MS = 5_000L
         /** Tracks at least this long carry on where they were left. */
         const val LONG_TRACK_MS = 20 * 60_000L
         const val RESUME_MARGIN_MS = 30_000L
@@ -789,7 +945,8 @@ private fun repeatOf(mode: Int): Repeat = when (mode) {
 
 private const val EXTRA_ARTWORK = "hihu.artwork"
 private const val EXTRA_DURATION = "hihu.duration"
-private const val EXTRA_LIVE = "hihu.live"
+/** In a queue item's metadata extras: the song is a live broadcast. The service sets it once it finds out. */
+const val EXTRA_LIVE = "hihu.live"
 
 /** Names for the audio codecs Hihu meets, by MIME type; any other shows its subtype. */
 private val CODECS = mapOf(
