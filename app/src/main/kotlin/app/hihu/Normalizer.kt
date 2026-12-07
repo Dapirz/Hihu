@@ -110,17 +110,19 @@ class Normalizer(
         // The count is read once a run; copying every figure for each song would cost far more.
         val count = keptCount.takeIf { it >= 0 } ?: known.all.size
         keptCount = when (count >= MAX_KEPT) {
+            // Counted again as it is trimmed, so the next song does not copy every figure once more.
             true -> {
                 val all = known.all.keys
-                all.asSequence().filterNot(keep).take(all.size - MAX_KEPT + 1).forEach(edit::remove)
-                -1
+                val gone = all.asSequence().filterNot(keep).take(all.size - MAX_KEPT + 1).toList()
+                gone.forEach(edit::remove)
+                all.size - gone.size + if (uri in all) 0 else 1
             }
             false -> count + 1
         }
         edit.apply()
     }
 
-    /** How many figures are kept, as last counted, or -1 when not counted since the file changed. */
+    /** How many figures are kept, as last counted, or -1 before the first count of this run. */
     private var keptCount = -1
 
     /** Sets the volume for the song playing and, when on, asks ahead for it and the next one. */

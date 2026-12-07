@@ -5,9 +5,11 @@ import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 
@@ -41,8 +43,13 @@ class ChunkedStreamDataSource private constructor(private val http: HttpDataSour
             null -> http.createDataSource().also { current = it }.open(dataSpec)
             else -> {
                 position = dataSpec.position
-                end = if (dataSpec.length != C.LENGTH_UNSET.toLong()) position + dataSpec.length else total
-                openChunk()
+                // Past the end is an error by the DataSource contract; at the end, nothing to read.
+                if (position > total) throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+                end = when (dataSpec.length != C.LENGTH_UNSET.toLong()) {
+                    true -> minOf(position + dataSpec.length, total)
+                    false -> total
+                }
+                if (position < end) openChunk()
                 end - position
             }
         }
@@ -56,13 +63,15 @@ class ChunkedStreamDataSource private constructor(private val http: HttpDataSour
         val source = current ?: return C.RESULT_END_OF_INPUT
         if (!chunked) return source.read(buffer, offset, length).also { if (it > 0) bytesTransferred(it) }
         if (position >= end) return C.RESULT_END_OF_INPUT
-        var read = source.read(buffer, offset, length)
+        // Never past what was asked for, even from a server that sends more than its range.
+        val wanted = minOf(length.toLong(), end - position).toInt()
+        var read = source.read(buffer, offset, wanted)
         if (read == C.RESULT_END_OF_INPUT) {
             source.close()
             // Not kept while the next chunk opens: if that fails, nothing points at a closed source.
             current = null
             openChunk()
-            read = current?.read(buffer, offset, length) ?: C.RESULT_END_OF_INPUT
+            read = current?.read(buffer, offset, wanted) ?: C.RESULT_END_OF_INPUT
         }
         if (read > 0) {
             position += read
