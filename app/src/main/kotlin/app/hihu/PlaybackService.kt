@@ -6,6 +6,7 @@ import android.provider.Settings
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -23,6 +24,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import app.hihu.music.LiveStreamEndedException
 import app.hihu.music.LiveStreamException
 import app.hihu.music.LiveStreams
 import androidx.media3.common.Player
@@ -35,6 +37,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.common.PlaybackParameters
 import android.os.Bundle
+import app.hihu.state.EXTRA_LIVE
 import app.hihu.state.toSong
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -141,17 +144,12 @@ class PlaybackService : MediaSessionService() {
                     false -> wantedSemitones
                 }
                 val pitch = 2.0.pow(semitones / SEMITONES_PER_OCTAVE).toFloat()
+                // The audio DSP plays at the recorded speed and pitch only, so a changed one plays on
+                // the CPU: offload goes off before the change reaches the sink, and on again after.
+                val offload = speed == 1f && semitones == 0
+                if (!offload) setOffload(player, false)
                 player.playbackParameters = PlaybackParameters(speed, pitch)
-                // The audio DSP plays at the recorded speed and pitch only, so a changed one plays on the CPU.
-                val offload = when (speed == 1f && semitones == 0) {
-                    true -> AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
-                    false -> AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
-                }
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                    .setAudioOffloadPreferences(
-                        AudioOffloadPreferences.Builder().setAudioOffloadMode(offload).setIsGaplessSupportRequired(true).build(),
-                    )
-                    .build()
+                if (offload) setOffload(player, true)
             }
         }
         // The heart shows filled for a song in Favorites, and follows it changing anywhere.
@@ -237,6 +235,13 @@ class PlaybackService : MediaSessionService() {
                 player.prepare()
                 return
             }
+            if (liveEnded(player, error)) return
+            // A file gone from the phone will not come back by trying again: the next song plays.
+            if (error.errorCode in MISSING_ERRORS) {
+                Log.w(TAG, "playback: a file cannot be opened (${error.errorCodeName}), playing the next")
+                giveUp(player)
+                return
+            }
             if (error.errorCode !in NETWORK_ERRORS) return
             val id = player.currentMediaItem?.mediaId
             if (!online()) {
@@ -251,10 +256,7 @@ class PlaybackService : MediaSessionService() {
             if (retries >= MAX_RETRIES) {
                 Log.w(TAG, "playback: a song kept failing (${error.errorCodeName}), playing the next")
                 retries = 0
-                if (player.hasNextMediaItem()) {
-                    player.seekToNextMediaItem()
-                    player.prepare()
-                }
+                giveUp(player)
                 return
             }
             val wait = FIRST_RETRY_MS shl retries
@@ -264,13 +266,37 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private val network = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) {
-            main.post {
-                val id = waitingFor ?: return@post
-                waitingFor = null
-                session?.player?.let { retry(it, id) }
+    /**
+     * Leaves a song that will not play: the next one plays, or, at the end of the queue, the
+     * player pauses, so the notification can be dismissed and closing Hihu stops the service.
+     */
+    private fun giveUp(player: Player) {
+        when (player.hasNextMediaItem()) {
+            true -> {
+                player.seekToNextMediaItem()
+                player.prepare()
             }
+            false -> player.pause()
+        }
+    }
+
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = retryWaiting()
+
+        // The same network can reach the internet only later: a Wi-Fi sign-in page passed, or a
+        // router back online. That comes as a change, with no new network.
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) retryWaiting()
+        }
+    }
+
+    /** Opens the song that waited for the network again, once. */
+    private fun retryWaiting() {
+        main.post {
+            if (!online()) return@post
+            val id = waitingFor ?: return@post
+            waitingFor = null
+            session?.player?.let { retry(it, id) }
         }
     }
 
@@ -284,8 +310,34 @@ class PlaybackService : MediaSessionService() {
         val uri = item.localConfiguration?.uri?.toString() ?: return false
         if (LiveStreams.isLive(uri)) return false
         Log.i(TAG, "playback: the song is a live broadcast, opening it as one")
-        val live = item.buildUpon().setUri(LiveStreams.uriOf(uri)).setMimeType(MimeTypes.APPLICATION_M3U8).build()
+        // Marked in its metadata too, so the queue shows it as live, not only the player.
+        val extras = Bundle(item.mediaMetadata.extras ?: Bundle.EMPTY).apply { putBoolean(EXTRA_LIVE, true) }
+        val live = item.buildUpon()
+            .setUri(LiveStreams.uriOf(uri))
+            .setMimeType(MimeTypes.APPLICATION_M3U8)
+            .setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build())
+            .build()
         player.replaceMediaItem(player.currentMediaItemIndex, live)
+        player.prepare()
+        return true
+    }
+
+    /**
+     * Opens a broadcast that has ended as the recording it leaves, under the song's own URI, when
+     * [error] says so; whether it did. Asked again as live, it would only fail the same way.
+     */
+    private fun liveEnded(player: Player, error: PlaybackException): Boolean {
+        if (generateSequence<Throwable>(error) { it.cause }.none { it is LiveStreamEndedException }) return false
+        val item = player.currentMediaItem ?: return false
+        val uri = item.localConfiguration?.uri?.toString() ?: return false
+        Log.i(TAG, "playback: the live broadcast has ended, playing its recording")
+        val extras = Bundle(item.mediaMetadata.extras ?: Bundle.EMPTY).apply { putBoolean(EXTRA_LIVE, false) }
+        val plain = item.buildUpon()
+            .setUri(LiveStreams.plain(uri))
+            .setMimeType(null)
+            .setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build())
+            .build()
+        player.replaceMediaItem(player.currentMediaItemIndex, plain)
         player.prepare()
         return true
     }
@@ -296,7 +348,14 @@ class PlaybackService : MediaSessionService() {
         player.prepare()
     }
 
-    private fun online(): Boolean = connectivity.activeNetwork != null
+    /**
+     * Whether the network in use reaches the internet, as Android has checked: a Wi-Fi with no
+     * internet behind it, or one that wants a sign-in, is joined but not online.
+     */
+    private fun online(): Boolean {
+        val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
 
     /** When the song was paused by the headphones coming out; null after any other pause or play. */
     private var unpluggedAt: Long? = null
@@ -349,9 +408,13 @@ class PlaybackService : MediaSessionService() {
                 }
                 false -> {
                     val since = mutedAt ?: return
-                    mutedAt = null
-                    if (SystemClock.elapsedRealtime() - since > RESUME_WINDOW_MS) return
+                    if (SystemClock.elapsedRealtime() - since > RESUME_WINDOW_MS) {
+                        mutedAt = null
+                        return
+                    }
+                    // Kept while sound still plays, like Hihu's own just after pausing, so a later step still plays on.
                     if (player.playWhenReady || audio.isMusicActive) return
+                    mutedAt = null
                     Log.i(TAG, "playback: media volume is up again, playing on")
                     player.play()
                 }
@@ -360,6 +423,20 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    /** Lets [player] hand decoding to the audio DSP, or not; a no-op when it already does as asked. */
+    private fun setOffload(player: Player, on: Boolean) {
+        val mode = when (on) {
+            true -> AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+            false -> AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+        }
+        if (player.trackSelectionParameters.audioOffloadPreferences.audioOffloadMode == mode) return
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setAudioOffloadPreferences(
+                AudioOffloadPreferences.Builder().setAudioOffloadMode(mode).setIsGaplessSupportRequired(true).build(),
+            )
+            .build()
+    }
 
     /**
      * Stops the service when the app is swiped away while nothing is playing, or always when the
@@ -388,6 +465,8 @@ class PlaybackService : MediaSessionService() {
         runCatching { audio.unregisterAudioDeviceCallback(headphones) }
         runCatching { contentResolver.unregisterContentObserver(volume) }
         runCatching { normalizer.detach() }
+        // Where playback is, for the next start; a process ended without a pause has no other save.
+        runCatching { (application as HihuApplication).state.playback.flush() }
         session?.run {
             player.release()
             release()
@@ -471,6 +550,12 @@ class PlaybackService : MediaSessionService() {
         const val FIRST_RETRY_MS = 2_000L
         /** How long after unplugging, plugging back in still carries the song on. */
         const val RESUME_WINDOW_MS = 30 * 60 * 1000L
+
+        /** Failures of a file that is not there any more, which trying again will not mend. */
+        val MISSING_ERRORS = setOf(
+            PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+            PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
+        )
 
         /** Failures the network may get over: a dropped or slow connection, or a refused URL. */
         val NETWORK_ERRORS = setOf(

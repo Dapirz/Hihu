@@ -6,6 +6,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import app.hihu.music.LiveStreams
 import androidx.media3.common.Timeline
 import app.hihu.music.SongLoudness
 import kotlinx.coroutines.CoroutineScope
@@ -71,9 +72,12 @@ class Normalizer(
      */
     fun loudnessDb(uri: String): Float? = known.takeIf { it.contains(uri) }?.getFloat(uri, 0f)
 
-    /** Asks for [uri]'s loudness ahead of time, as for a song being downloaded, unless it is known. */
+    /**
+     * Asks for [uri]'s loudness ahead of time, as for a song being downloaded, unless it is known.
+     * A live broadcast has none, so it is not asked for.
+     */
     fun prefetch(uri: String) {
-        if (known.contains(uri)) return
+        if (LiveStreams.isLive(uri) || known.contains(uri)) return
         val failed = failedAt[uri]
         if (failed != null && SystemClock.elapsedRealtime() - failed < RETRY_MS) return
         if (!asked.add(uri)) return
@@ -97,21 +101,37 @@ class Normalizer(
         }
     }
 
-    /** Keeps [db] for [uri]; past [MAX_KEPT] figures, those of songs not downloaded are let go. */
+    /**
+     * Keeps [db] for [uri]. At [MAX_KEPT] figures, enough of those of songs not downloaded are let
+     * go to make room, any of them, since the file keeps no order; the rest stay known.
+     */
     private fun remember(uri: String, db: Float) {
         val edit = known.edit().putFloat(uri, db)
-        val all = known.all.keys
-        if (all.size >= MAX_KEPT) all.filterNot(keep).forEach(edit::remove)
+        // The count is read once a run; copying every figure for each song would cost far more.
+        val count = keptCount.takeIf { it >= 0 } ?: known.all.size
+        keptCount = when (count >= MAX_KEPT) {
+            true -> {
+                val all = known.all.keys
+                all.asSequence().filterNot(keep).take(all.size - MAX_KEPT + 1).forEach(edit::remove)
+                -1
+            }
+            false -> count + 1
+        }
         edit.apply()
     }
 
-    /** Sets the volume for the song playing and asks ahead for it and the next one. */
+    /** How many figures are kept, as last counted, or -1 when not counted since the file changed. */
+    private var keptCount = -1
+
+    /** Sets the volume for the song playing and, when on, asks ahead for it and the next one. */
     private fun refresh() {
         val player = player ?: return
         val current = uriOf(player.currentMediaItem)
         val gain = gain(current)
         if (gain != player.volume) Log.i(TAG, "volume: player volume ${"%.2f".format(gain)} for the song playing")
         player.volume = gain
+        // Off, the figures would go unused; asking for them costs data. A download still asks.
+        if (!enabled.value) return
         current?.let(::prefetch)
         val next = player.nextMediaItemIndex
         if (next != androidx.media3.common.C.INDEX_UNSET) uriOf(player.getMediaItemAt(next))?.let(::prefetch)
@@ -124,6 +144,8 @@ class Normalizer(
      */
     private fun gain(uri: String?): Float {
         if (!enabled.value || uri == null || !source.knows(uri)) return FULL
+        // A broadcast has no figure and is not normalized; it plays at full, as Song info says.
+        if (LiveStreams.isLive(uri)) return FULL
         if (uri in noFigure || failedAt.containsKey(uri)) return FULL
         if (!known.contains(uri)) return player?.volume ?: FULL
         val db = known.getFloat(uri, 0f)

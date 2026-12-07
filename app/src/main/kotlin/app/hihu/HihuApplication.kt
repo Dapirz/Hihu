@@ -7,6 +7,7 @@ import android.app.Activity
 import app.hihu.views.shared.trimCovers
 import app.hihu.views.shared.keepCover
 import app.hihu.views.shared.forgetCover
+import app.hihu.views.shared.sweepCovers
 import app.hihu.state.DownloadExtras
 import app.hihu.state.KeptPlaylists
 import android.os.Bundle
@@ -157,8 +158,12 @@ class HihuApplication : Application() {
             scope = scope,
         )
         watchUnmetered(connectivity) {
-            likedDownloads.onUnmetered()
+            likedDownloads.downloadWaiting()
             keptPlaylists.onUnmetered()
+        }
+        // Allowing mobile data downloads the hearts that were waiting for Wi-Fi right away, as the setting says.
+        scope.launch {
+            preferences.downloadLikesMobile.collect { allowed -> if (allowed) likedDownloads.downloadWaiting() }
         }
         watchVisible()
         state = AppState(
@@ -198,6 +203,7 @@ class HihuApplication : Application() {
             preferences = preferences,
             keepCover = { keepCover(this, it) },
             forgetCover = { forgetCover(this, it) },
+            sweepCovers = { sweepCovers(this, it) },
             scope = scope,
         )
     }
@@ -236,7 +242,7 @@ class HihuApplication : Application() {
         })
     }
 
-    /** Tells [likedDownloads] whenever a network that costs nothing per byte, like Wi-Fi, connects. */
+    /** Runs [onUnmetered] whenever a network that costs nothing per byte, like Wi-Fi, connects. */
     private fun watchUnmetered(connectivity: ConnectivityManager, onUnmetered: suspend () -> Unit) {
         val unmetered = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)

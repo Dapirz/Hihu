@@ -1,6 +1,9 @@
 package app.hihu
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -274,10 +277,12 @@ class Offline(
 
     override fun supports(song: Song): Boolean = Uri.parse(song.uri).scheme in schemes && song.id !in _live.value
 
-    override fun start(song: Song) {
+    override fun start(song: Song, wifiOnly: Boolean) {
         val request = DownloadRequest.Builder(song.id, Uri.parse(song.uri))
             // The player looks songs up by their URI, so the download is stored under it too.
             .setCustomCacheKey(song.uri)
+            // Kept in the download's own record, so the rule outlives the process.
+            .setData(if (wifiOnly) WIFI_ONLY else ByteArray(0))
             .build()
         onDownload(song.uri)
         main.post {
@@ -323,7 +328,44 @@ class Offline(
     }
 
     private fun send(request: DownloadRequest) =
-        DownloadService.sendAddDownload(context, HihuDownloadService::class.java, request, false)
+        DownloadService.sendAddDownload(context, HihuDownloadService::class.java, request, stopReasonFor(request), false)
+
+    /** Whether the network in use costs per byte, as last told by the system; true until it says. */
+    private var metered = true
+
+    private fun stopReasonFor(request: DownloadRequest): Int = when (request.data.contentEquals(WIFI_ONLY) && metered) {
+        true -> STOP_ON_MOBILE
+        false -> Download.STOP_REASON_NONE
+    }
+
+    /**
+     * Stops the Wi-Fi-only downloads while the network costs per byte and lets them go on when it
+     * does not. Downloads asked for any other way are left alone. On the main thread.
+     */
+    private fun applyNetwork() {
+        if (!_loaded.value) return
+        manager.currentDownloads.forEach { download ->
+            val wanted = stopReasonFor(download.request)
+            if (download.stopReason != wanted && download.stopReason in setOf(Download.STOP_REASON_NONE, STOP_ON_MOBILE)) {
+                manager.setStopReason(download.request.id, wanted)
+            }
+        }
+    }
+
+    init {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                metered = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                applyNetwork()
+            }
+
+            override fun onLost(network: Network) {
+                metered = true
+                applyNetwork()
+            }
+        }, main)
+    }
 
     override fun bytesUsed(): Long = cache.cacheSpace
 
@@ -343,6 +385,7 @@ class Offline(
         }
         refresh()
         _loaded.value = true
+        applyNetwork()
         resumeUnfinished()
     }
 
@@ -362,7 +405,9 @@ class Offline(
         Download.STATE_COMPLETED -> DownloadProgress(DownloadStatus.Done, PERCENT_DONE)
         Download.STATE_DOWNLOADING -> DownloadProgress(DownloadStatus.Downloading, percentDownloaded.coerceAtLeast(0f))
         Download.STATE_FAILED -> DownloadProgress(DownloadStatus.Failed)
-        Download.STATE_QUEUED, Download.STATE_STOPPED, Download.STATE_RESTARTING -> DownloadProgress(DownloadStatus.Queued)
+        // A download waiting, for Wi-Fi say, keeps what it has, so it shows that rather than 0%.
+        Download.STATE_QUEUED, Download.STATE_STOPPED, Download.STATE_RESTARTING ->
+            DownloadProgress(DownloadStatus.Queued, percentDownloaded.coerceAtLeast(0f))
         else -> null
     }
 
@@ -373,6 +418,12 @@ class Offline(
         const val STREAMED_BYTES = 200L * 1024 * 1024
         const val PARALLEL = 2
         const val TICK_MS = 1000L
+
+        /** Marks a download that may only run on a network that costs nothing per byte. */
+        val WIFI_ONLY = byteArrayOf(1)
+
+        /** Why a Wi-Fi-only download is stopped: the network costs per byte. */
+        const val STOP_ON_MOBILE = 1
         const val PERCENT_DONE = 100f
     }
 }
