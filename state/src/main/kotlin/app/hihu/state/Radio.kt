@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -30,6 +33,8 @@ class Radio(
     private val playback: Playback,
     private val autoplay: StateFlow<Boolean>,
     private val hidden: StateFlow<HiddenSongs.Rule>,
+    private val history: History,
+    private val favorites: Favorites,
     private val scope: CoroutineScope,
 ) {
     private val _seed = MutableStateFlow<String?>(null)
@@ -135,6 +140,70 @@ class Radio(
         }
     }
 
+    private val _discovering = MutableStateFlow(false)
+
+    /** Whether songs new to the listener are being fetched for [discover]. */
+    val discovering: StateFlow<Boolean> = _discovering.asStateFlow()
+    private var discoverJob: Job? = null
+
+    /** Whether there is anything to grow new songs from: a hearted or played song with a radio. */
+    fun canDiscover(hearted: List<Song>, played: List<Song>): Boolean =
+        hearted.any(source::hasRadio) || played.any(source::hasRadio)
+
+    /**
+     * Plays songs the listener has neither hearted nor played, in a random order: the radios of a
+     * few hearted and played songs picked at random, so each tap brings other songs. The queue
+     * playing stays as it was until they are here, and if none can be found.
+     */
+    fun discover() {
+        discoverJob?.cancel()
+        discoverJob = scope.launch {
+            _discovering.value = true
+            try {
+                val gone = hidden.value
+                val hearted = favorites.songs.value
+                val played = history.everPlayed()
+                val seeds = (hearted + history.recent.value)
+                    .filter { source.hasRadio(it) && !gone.hides(it) }
+                    .distinctBy(Song::id)
+                    .shuffled()
+                    .take(DISCOVER_SEEDS)
+                if (seeds.isEmpty()) return@launch
+                // A seed whose radio cannot be loaded is left out; the others still count.
+                val pages = coroutineScope {
+                    seeds.map { seed ->
+                        async {
+                            try {
+                                source.radio(seed).items
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w(TAG, "radio: cannot load a radio to discover from", e)
+                                emptyList()
+                            }
+                        }
+                    }.awaitAll()
+                }
+                val known = (hearted + played).mapTo(HashSet(), Song::id)
+                val heard = (hearted + played).mapTo(HashSet(), ::sameSong)
+                val songs = pages.flatten().shuffled()
+                    .filter { !gone.hides(it) && known.add(it.id) && heard.add(sameSong(it)) }
+                    .take(DISCOVER_SIZE)
+                if (songs.isEmpty()) return@launch
+                job?.cancel()
+                fresh()
+                // Shuffle mode off: the order is random already, and autoplay can carry on after the last.
+                playback.play(songs, 0, shuffle = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "radio: cannot find new songs", e)
+            } finally {
+                if (discoverJob == coroutineContext[Job]) _discovering.value = false
+            }
+        }
+    }
+
     /** Whether [now] is the last song of a queue that would stop after it. */
     private fun endsHere(now: NowPlaying) = now.isPlaying && !now.hasNext && !now.shuffle && now.repeat == Repeat.Off
 
@@ -209,6 +278,9 @@ class Radio(
         const val REFILL_AT = 3
         const val EMPTY_PAGES_MAX = 3
         const val FAILED_PAUSE_MS = 30_000L
+        /** How many songs [discover] grows from, and how many it plays at most. */
+        const val DISCOVER_SEEDS = 4
+        const val DISCOVER_SIZE = 50
         val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
         val BRACKETED = Regex("""\s*[(\[]([^)\]]*)[)\]]""")
         /** Parts of a title that do not change the song: a video's marks, and its guests, in any order. */

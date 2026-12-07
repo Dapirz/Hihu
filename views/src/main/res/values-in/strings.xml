@@ -224,7 +224,7 @@
     <string name="stop_on_close">Berhenti saat ditutup</string>
     <string name="stop_on_close_detail">Menutup Hihu dari aplikasi terbaru menghentikan musik.</string>
     <string name="history_remove">Hapus dari riwayat</string>
-    <string name="home_shuffle">Putar favorit secara acak</string>
+    <string name="home_shuffle">Putar lagu baru acak</string>
     <string name="lyrics_latin_label">Lirik dalam huruf Latin</string>
     <string name="stream_format">%1$s · %2$d kbps</string>
     <string name="stream_format_quality">%1$s · %2$s</string>

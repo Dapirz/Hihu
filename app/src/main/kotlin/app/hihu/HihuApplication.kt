@@ -176,7 +176,7 @@ class HihuApplication : Application() {
             favorites = favorites,
             history = history,
             playback = playback,
-            radio = Radio(youtube, playback, preferences.autoplay, hidden.rule, scope),
+            radio = Radio(youtube, playback, preferences.autoplay, hidden.rule, history, favorites, scope),
             // YouTube Music first: its timed lines follow the very recording that plays. LRCLIB
             // covers what it lacks, and the files on the phone, which YouTube Music does not know.
             streamQuality = streamQuality,

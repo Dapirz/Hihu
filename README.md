@@ -37,8 +37,8 @@ Early. What works today:
   there after the app is closed; save the queue as a playlist, or clear what was played or what
   is coming up. A song added that is already queued moves rather than coming twice, and a song
   can be taken out of the history
-- a shuffle button on Home plays your favourites in a random order, or what you played lately
-  when you have none
+- a shuffle button on Home plays songs new to you in a random order, from the radios of a few
+  songs you hearted or played, leaving out what you already know
 - hide a song you don't want to hear, or every song by an artist: they leave the queue and stay
   out of radios and Home
 - song info from a song's menu: where it plays from, its format, and how much volume

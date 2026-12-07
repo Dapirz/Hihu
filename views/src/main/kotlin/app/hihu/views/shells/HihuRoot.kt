@@ -296,12 +296,11 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
     val still = remember(app.playback) { app.playback.state.map { it.copy(positionMs = 0) }.distinctUntilChanged() }
     val now by still.collectAsStateWithLifecycle(app.playback.state.value.copy(positionMs = 0))
     val keptPlaylists by app.preferences.keptPlaylists.collectAsStateWithLifecycle()
-    // Home's shuffle button plays the hearts, or what was played lately when there are none.
+    // Home's shuffle button plays songs new to the user, grown from what they hearted and played.
     val hearted by app.favorites.songs.collectAsStateWithLifecycle()
     val played by app.history.recent.collectAsStateWithLifecycle()
-    // Hidden songs and artists stay out of it, as they do out of Home's rows.
-    val gone by app.hidden.rule.collectAsStateWithLifecycle()
-    val shufflePool = remember(hearted, played, gone) { hearted.ifEmpty { played }.filterNot(gone::hides) }
+    val discovering by app.radio.discovering.collectAsStateWithLifecycle()
+    val canDiscover = remember(hearted, played) { app.radio.canDiscover(hearted, played) }
     // Each screen keeps what it saves, like how far its list is scrolled, while another covers it.
     val saved = rememberSaveableStateHolder()
     val openSettings = { navigator.push(Destination.Settings) }
@@ -392,7 +391,8 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                                 onSongs = playFromFeed,
                                 onOpen = openCollection,
                                 onSettings = openSettings,
-                                onShuffle = shufflePool.takeIf { it.isNotEmpty() }?.let { pool -> { app.playback.playAll(pool, shuffle = true) } },
+                                onShuffle = app.radio::discover.takeIf { canDiscover },
+                                shuffling = discovering,
                             )
                             Destination.Explore -> ExploreScreen(
                                 explore = app.explore,

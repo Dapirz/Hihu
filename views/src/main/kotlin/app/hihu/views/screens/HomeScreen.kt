@@ -14,10 +14,13 @@ import app.hihu.views.shared.SkeletonShelves
 import app.hihu.state.RecentSources
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.hihu.ui.Icons
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,8 +57,10 @@ fun HomeScreen(
     onSongs: (Song, List<Song>) -> Unit,
     onOpen: (Collection) -> Unit,
     onSettings: () -> Unit,
-    /** Plays the user's own songs in a random order; null hides the button, with nothing to play. */
+    /** Plays songs new to the user in a random order; null hides the button, with nothing to grow them from. */
     onShuffle: (() -> Unit)? = null,
+    /** Whether the songs for [onShuffle] are being fetched; the button spins meanwhile. */
+    shuffling: Boolean = false,
 ) {
     val m = HihuTheme.metrics
     val personal by home.personal.collectAsStateWithLifecycle()
@@ -143,13 +148,20 @@ fun HomeScreen(
         }
         // Above the mini player and the tabs, in the corner a thumb reaches.
         onShuffle?.let { shuffle ->
+            val label = stringResource(R.string.home_shuffle)
             FloatingActionButton(
                 onClick = shuffle,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = m.gapLg, bottom = contentPadding.calculateBottomPadding() + m.gapLg),
             ) {
-                Icon(painterResource(Icons.shuffle), stringResource(R.string.home_shuffle), Modifier.size(m.iconMd))
+                when (shuffling) {
+                    true -> CircularProgressIndicator(
+                        Modifier.size(m.iconMd).semantics { contentDescription = label },
+                        strokeWidth = m.spinnerStroke,
+                    )
+                    false -> Icon(painterResource(Icons.shuffle), label, Modifier.size(m.iconMd))
+                }
             }
         }
     }

@@ -87,6 +87,14 @@ class History(private val store: Store, private val scope: CoroutineScope) {
             .map { it.key }
     }
 
+    /** Every song still in the history, however long ago it played; up to its pruned length. */
+    suspend fun everPlayed(): List<Song> = store.run { db ->
+        db.rawQuery(
+            "SELECT $SONG_COLUMNS FROM songs s WHERE s.id IN (SELECT DISTINCT song_id FROM history)",
+            null,
+        ).all { it.readSong() }
+    }
+
     private suspend fun reload() {
         _recent.value = store.run { db ->
             db.rawQuery(
