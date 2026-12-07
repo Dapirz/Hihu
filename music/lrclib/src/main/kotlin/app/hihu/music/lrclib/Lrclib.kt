@@ -52,11 +52,12 @@ class Lrclib(version: String) : LyricsProvider {
         val hits: JsonArray = JsonParser.array().from(body)
         val entries = hits.filterIsInstance<JsonObject>()
         // With no length to go by, the first hit is the likeliest, not the shortest.
-        if (seconds <= 0) return entries.firstOrNull()?.let { toLyrics(it, seconds) }
+        // A hit marked instrumental or without words gives way to the next one.
+        if (seconds <= 0) return entries.firstNotNullOfOrNull { toLyrics(it, seconds) }
         return entries
             .filter { abs(it.getDouble("duration") - seconds) <= MAX_LENGTH_GAP_S }
-            .minByOrNull { abs(it.getDouble("duration") - seconds) }
-            ?.let { toLyrics(it, seconds) }
+            .sortedBy { abs(it.getDouble("duration") - seconds) }
+            .firstNotNullOfOrNull { toLyrics(it, seconds) }
     }
 
     /**
@@ -130,16 +131,24 @@ private val NOISE = Regex(
     RegexOption.IGNORE_CASE,
 )
 
-/** Reads LRC text: `[mm:ss.xx]line`, where a line may carry several times. Tags are skipped. */
-internal fun parseLrc(text: String): List<LyricLine> = text.lineSequence().flatMap { raw ->
-    val times = TIME.findAll(raw).toList()
-    if (times.isEmpty()) return@flatMap emptySequence()
-    val words = raw.substring(times.last().range.last + 1).trim()
-    times.asSequence().map { match ->
-        val (min, sec, frac) = match.destructured
-        val ms = min.toLong() * 60_000 + sec.toLong() * 1000 + frac.padEnd(3, '0').take(3).toLong()
-        LyricLine(ms, words)
-    }
-}.sortedBy { it.timeMs }.toList()
+/**
+ * Reads LRC text: `[mm:ss.xx]line`, where a line may carry several times. An `[offset:ms]` tag
+ * moves every line, a positive one earlier, as the format has it; other tags are skipped.
+ */
+internal fun parseLrc(text: String): List<LyricLine> {
+    val shift = OFFSET.find(text)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+    return text.lineSequence().flatMap { raw ->
+        val times = TIME.findAll(raw).toList()
+        if (times.isEmpty()) return@flatMap emptySequence()
+        val words = raw.substring(times.last().range.last + 1).trim()
+        times.asSequence().map { match ->
+            val (min, sec, frac) = match.destructured
+            val ms = min.toLong() * 60_000 + sec.toLong() * 1000 + frac.padEnd(3, '0').take(3).toLong()
+            LyricLine((ms - shift).coerceAtLeast(0), words)
+        }
+    }.sortedBy { it.timeMs }.toList()
+}
+
+private val OFFSET = Regex("""\[offset:\s*([+-]?\d+)\s*]""", RegexOption.IGNORE_CASE)
 
 private val TIME = Regex("""\[(\d{1,3}):(\d{2})[.:](\d{1,3})]""")

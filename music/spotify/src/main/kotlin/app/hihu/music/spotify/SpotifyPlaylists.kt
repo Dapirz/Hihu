@@ -32,7 +32,7 @@ class SpotifyPlaylists(version: String) : ForeignPlaylists {
         if (kind !in LISTS) throw NotAPlaylist("spotify: a link to a $kind")
         val page = get("$BASE/embed/$kind/$id")?.first ?: throw ContentUnavailable("spotify: no such $kind")
         val props = nextData(page).getObject("props").getObject("pageProps")
-        if (props.getInt("status", 200) == HttpURLConnection.HTTP_NOT_FOUND) throw ContentUnavailable("spotify: no such $kind")
+        if (props.getInt("status", 200) in GONE) throw ContentUnavailable("spotify: no such $kind")
         val entity = props.getObject("state").getObject("data").getObject("entity")
         if (entity.isEmpty() || !entity.has("trackList")) throw UnreadablePage("spotify: page changed")
         val tracks = mutableListOf<ForeignTrack>()
@@ -103,7 +103,7 @@ class SpotifyPlaylists(version: String) : ForeignPlaylists {
         }
     }
 
-    /** GETs [url], following redirects; the body and the address it ended at, or null on 404. */
+    /** GETs [url], following redirects; the body and the address it ended at, or null when the list is not there. */
     private fun get(url: String): Pair<String, String>? {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
@@ -113,7 +113,7 @@ class SpotifyPlaylists(version: String) : ForeignPlaylists {
             connection.setRequestProperty("User-Agent", userAgent)
             return when (val code = connection.responseCode) {
                 HttpURLConnection.HTTP_OK -> connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) } to connection.url.toString()
-                HttpURLConnection.HTTP_NOT_FOUND -> null
+                in GONE -> null
                 else -> error("spotify: HTTP $code")
             }
         } finally {
@@ -122,6 +122,13 @@ class SpotifyPlaylists(version: String) : ForeignPlaylists {
     }
 
     private companion object {
+        /** Answers that mean the list is not there for anyone signed out: private, removed or none. */
+        val GONE = setOf(
+            HttpURLConnection.HTTP_UNAUTHORIZED,
+            HttpURLConnection.HTTP_FORBIDDEN,
+            HttpURLConnection.HTTP_NOT_FOUND,
+            HttpURLConnection.HTTP_GONE,
+        )
         const val BASE = "https://open.spotify.com"
         const val TRACK_URI = "spotify:track:"
         /** How many tracks the embed page lists, at most. */
