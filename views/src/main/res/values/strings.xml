@@ -232,9 +232,6 @@
     <string name="lyrics_copy_label">Copy the lyrics</string>
     <string name="lyrics_copied">Lyrics copied</string>
     <string name="lyrics_share_label">Share the lyrics</string>
-    <string name="lyrics_line">Lyric line in the player</string>
-    <string name="lyrics_line_detail">The line being sung, under the artist. Tap it to open the lyrics. Synced lyrics only.</string>
-    <string name="lyrics_line_open">Open the lyrics</string>
     <string name="lyrics_awake">Keep screen on</string>
     <string name="lyrics_awake_detail">While the lyrics are open.</string>
     <string name="pause_on_mute">Pause at zero volume</string>

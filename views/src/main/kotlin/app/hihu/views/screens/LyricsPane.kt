@@ -190,48 +190,6 @@ private fun Synced(lines: List<LyricLine>, latin: List<String?>?, source: String
 }
 
 /**
- * The lyric line being sung, small, for under the song's title in the player: tapping it opens
- * the lyrics. Only for synced lyrics; otherwise, and before the first line, it stays an empty
- * line, so the player does not shift as songs change.
- */
-@Composable
-fun CurrentLyricLine(lyrics: SongLyrics, preferences: Preferences, now: NowPlaying, colors: CoverColors, onOpen: () -> Unit) {
-    val m = HihuTheme.metrics
-    DisposableEffect(lyrics) {
-        lyrics.setVisible(true)
-        onDispose { lyrics.setVisible(false) }
-    }
-    val state by lyrics.state.collectAsStateWithLifecycle()
-    val latinOn by preferences.lyricsLatin.collectAsStateWithLifecycle()
-    // The state can still hold the last song's lyrics for a moment after the song changes.
-    val synced = state.lyrics?.synced?.takeIf { state.songId == now.songId }
-    val rows = remember(synced) { synced?.let(::lyricRows).orEmpty() }
-    val style = MaterialTheme.typography.bodyMedium
-    val modifier = Modifier.fillMaxWidth().padding(top = m.gapXs)
-    if (rows.isEmpty()) return Text("", style = style, modifier = modifier)
-    val position = smoothPosition(now)
-    val offset = state.offsetMs
-    val current by remember(rows, offset) {
-        derivedStateOf { rows.indexOfLast { it.timeMs + offset <= position.value } }
-    }
-    val latin = state.latin?.synced?.takeIf { latinOn }
-    val row = rows.getOrNull(current)
-    val label = stringResource(R.string.lyrics_line_open)
-    Text(
-        when {
-            row == null -> ""
-            row.text == null -> BREAK
-            else -> row.line?.let { latin?.getOrNull(it) } ?: row.text
-        },
-        style = style,
-        color = colors.content,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier.clickable(onClickLabel = label, onClick = onOpen),
-    )
-}
-
-/**
  * A row of synced lyrics: a sung line, or a break with no singing, drawn as dots. [line] is the
  * place of the line in the lyrics, for its Latin letters; null for a break that was added.
  */

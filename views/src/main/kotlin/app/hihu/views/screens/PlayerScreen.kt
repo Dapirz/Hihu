@@ -110,7 +110,6 @@ fun PlayerScreen(
 ) {
     val m = HihuTheme.metrics
     var showLyrics by rememberSaveable { mutableStateOf(false) }
-    val lyricLine by preferences.lyricsLine.collectAsStateWithLifecycle()
     val colors = rememberCoverColors(now.artworkUri)
     DarkSystemBars()
     // The version switch shows here, so the playing track's other version is looked up meanwhile.
@@ -211,10 +210,6 @@ fun PlayerScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             ArtistName(now, colors)
-                            // Not over the lyrics themselves, nor for a broadcast, which has none.
-                            if (lyricLine && !showLyrics && !now.live) {
-                                CurrentLyricLine(lyrics, preferences, now, colors, onOpen = { showLyrics = true })
-                            }
                         }
                         FavoriteButton(now)
                     }

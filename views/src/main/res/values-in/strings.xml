@@ -217,9 +217,6 @@
     <string name="lyrics_copy_label">Salin lirik</string>
     <string name="lyrics_copied">Lirik disalin</string>
     <string name="lyrics_share_label">Bagikan lirik</string>
-    <string name="lyrics_line">Baris lirik di pemutar</string>
-    <string name="lyrics_line_detail">Baris yang sedang dinyanyikan, di bawah nama artis. Ketuk untuk membuka lirik. Hanya lirik sinkron.</string>
-    <string name="lyrics_line_open">Buka lirik</string>
     <string name="lyrics_awake">Layar tetap menyala</string>
     <string name="lyrics_awake_detail">Selama lirik terbuka.</string>
     <string name="pause_on_mute">Jeda saat volume nol</string>

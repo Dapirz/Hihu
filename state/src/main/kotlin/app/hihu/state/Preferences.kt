@@ -110,18 +110,6 @@ class Preferences(context: Context) {
         prefs.edit().putBoolean(KEY_LYRICS_LATIN, value).apply()
     }
 
-    /**
-     * Showing the lyric line being sung under the title in the player. Off by default: with it on,
-     * a song's lyrics are fetched whenever the player is open, not only when the lyrics are.
-     */
-    private val _lyricsLine = MutableStateFlow(prefs.getBoolean(KEY_LYRICS_LINE, false))
-    val lyricsLine: StateFlow<Boolean> = _lyricsLine.asStateFlow()
-
-    fun setLyricsLine(value: Boolean) {
-        _lyricsLine.value = value
-        prefs.edit().putBoolean(KEY_LYRICS_LINE, value).apply()
-    }
-
     /** Keeping the screen on while the lyrics are open, to sing along. Off by default. */
     private val _lyricsAwake = MutableStateFlow(prefs.getBoolean(KEY_LYRICS_AWAKE, false))
     val lyricsAwake: StateFlow<Boolean> = _lyricsAwake.asStateFlow()
@@ -334,7 +322,6 @@ class Preferences(context: Context) {
         const val KEY_KEEP_STREAMED = "keep_streamed"
         const val NORMAL_SPEED = 1f
         const val KEY_LYRICS_LATIN = "lyrics_latin"
-        const val KEY_LYRICS_LINE = "lyrics_line"
         const val KEY_LYRICS_AWAKE = "lyrics_awake"
         const val KEY_PAUSE_ON_MUTE = "pause_on_mute"
         const val KEY_STOP_ON_CLOSE = "stop_on_close"
