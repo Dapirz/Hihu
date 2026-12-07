@@ -69,8 +69,7 @@ Early. What works today:
   from LRCLIB; tap a line to jump to it, move the timing, and make the text larger or smaller.
   Lyrics in another script, like Korean, Japanese kana, Chinese or Cyrillic, can show Latin
   letters under each line, worked out on the phone. Breaks with no singing show as dots. Copy
-  or share the lyrics as text, keep the screen on while they are open, and optionally show the
-  line being sung small under the title in the player
+  or share the lyrics as text, and keep the screen on while they are open
 - the player shows how the song is coded and the quality it streams in, like "Opus · High";
   tap it to play just that song in another quality
 - volume normalization (off by default): songs mastered louder than YouTube's usual level are
@@ -105,8 +104,7 @@ with the Android Keystore, and goes only to YouTube Music. YouTube does not allo
 sign in this way, so it could limit the account.
 Opening the lyrics of a song asks YouTube Music first. When it has no timed lyrics, and for
 the files on your phone, Hihu sends the song's title, artist and length to lrclib.net, and
-nothing else. Lyrics are only looked up while they are on screen, or, with the lyric line in
-the player turned on, while the player is open.
+nothing else. Lyrics are only looked up while they are on screen.
 Importing a Spotify playlist opens its public page on open.spotify.com, with no account, and
 looks for each song on YouTube Music.
 
