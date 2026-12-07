@@ -27,12 +27,12 @@ class OpenCollection(val collection: Collection, private val pager: Pager<Song>,
     /**
      * Hands every song of the collection to [use], loading first the pages the list has not
      * reached, so playing it queues all of it and not one page. A page that cannot be loaded ends
-     * the list there. A newer call replaces this one.
+     * the list there. A newer call replaces this one. A [shown] one sets [gatheringAll] meanwhile.
      */
-    fun withAll(use: (List<Song>) -> Unit) {
+    fun withAll(shown: Boolean = true, use: (List<Song>) -> Unit) {
         gathering?.cancel()
         gathering = scope.launch {
-            _gatheringAll.value = true
+            _gatheringAll.value = shown
             try {
                 while (true) {
                     val now = pager.state.value

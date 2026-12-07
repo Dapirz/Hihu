@@ -375,6 +375,16 @@ class Playback(
         }
     }
 
+    /**
+     * Adds [songs] to the end of the queue while it is still the one [generation] counted, as the
+     * rest of a list that started playing before all of it was loaded; otherwise does nothing.
+     */
+    fun extend(generation: Int, songs: List<Song>) {
+        val c = controller ?: return
+        if (generation != this.generation || songs.isEmpty()) return
+        c.addMediaItems(songs.map(::toMediaItem))
+    }
+
     /** Plays the whole of [songs], from the top or in a random order. */
     fun playAll(songs: List<Song>, shuffle: Boolean) {
         val c = controller ?: return later { playAll(songs, shuffle) }

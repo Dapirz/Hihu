@@ -77,13 +77,18 @@ fun CollectionScreen(
     }
     val gathering by open.gatheringAll.collectAsStateWithLifecycle()
     // A null start is Play all, which also turns shuffle off. A mix tops itself up as it plays;
-    // anything else queues all its songs, loading the pages not shown yet first.
+    // anything else queues all its songs. Play all loads the pages not shown yet first; a tapped
+    // song plays at once, and the rest of the songs join the queue once they are loaded.
     val play = { list: List<Song>, start: Int?, shuffle: Boolean ->
         onPlayed()
         when {
             mix -> radio.playMix(open.collection, list, start ?: 0, shuffle)
             shuffle || start == null -> open.withAll { playback.playAll(it, shuffle) }
-            else -> open.withAll { playback.play(it, start) }
+            else -> {
+                playback.play(list, start)
+                val started = playback.generation
+                open.withAll(shown = false) { all -> playback.extend(started, all.drop(list.size)) }
+            }
         }
     }
 
