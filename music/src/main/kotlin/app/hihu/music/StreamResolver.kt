@@ -29,6 +29,12 @@ interface StreamResolver {
 class LiveStreamException(val uri: String) : java.io.IOException("the song is a live broadcast")
 
 /**
+ * Thrown by [StreamResolver.resolve] for a live broadcast, asked for under [LiveStreams.uriOf],
+ * that has ended. The player opens it again under its own URI, as the recording it leaves.
+ */
+class LiveStreamEndedException(val uri: String) : java.io.IOException("the live broadcast has ended")
+
+/**
  * The URI a live broadcast is opened under: the song's own URI with a marker, so the resolver
  * hands back the broadcast's HLS playlist instead of a file.
  */

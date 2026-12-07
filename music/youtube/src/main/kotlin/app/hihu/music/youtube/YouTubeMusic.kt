@@ -25,6 +25,7 @@ import app.hihu.music.MusicVersions
 import app.hihu.music.Versions
 import app.hihu.music.Page
 import app.hihu.music.Release
+import app.hihu.music.LiveStreamEndedException
 import app.hihu.music.LiveStreamException
 import app.hihu.music.LiveStreams
 import app.hihu.music.ResolvedStream
@@ -205,8 +206,10 @@ class YouTubeMusic(
         return YouTubeLoudness.loudnessDb(uri.removePrefix("$SCHEME://"))
     }
 
-    /** YouTube Music's own lyrics, plain text without times; only for songs from YouTube. */
-
+    /**
+     * YouTube Music's own lyrics, timed to the recording when it has them, or else plain text;
+     * only for songs from YouTube.
+     */
     override suspend fun lyrics(song: Song): Lyrics? {
         if (!song.uri.startsWith("$SCHEME://")) return null
         return io { feed.lyrics(song.uri.removePrefix("$SCHEME://")) }
@@ -343,6 +346,18 @@ class YouTubeMusic(
                 Page(first.items, first.next, info.streamCount.takeIf { it >= 0 })
             }
             CollectionKind.Artist -> {
+                // The artist's own Top songs list first; a song search for the name finds few for
+                // a name that is a common word, as "Hujan" is.
+                val own = channelId(collection)?.let { id ->
+                    try {
+                        browsing { artistSongs(id) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                if (own != null) return@io own.onIo()
                 val channel = runCatching { ChannelInfo.getInfo(service, collection.id) }.getOrNull()
                 val tabs = channel?.tabs.orEmpty()
                 // YouTube Music artist channels come back without tabs, so fall back to the
@@ -371,7 +386,7 @@ class YouTubeMusic(
                 // The account's answer does not always name the list; a public one is named on its own page.
                 val name = title?.takeIf { it.isNotBlank() }
                     ?: runCatching { PlaylistInfo.getInfo(service, url).name }.getOrNull().orEmpty()
-                val collection = Collection(url, CollectionKind.Playlist, name, null, songs.items.firstOrNull()?.artworkUri)
+                val collection = Collection(playlistId(url), CollectionKind.Playlist, name, null, songs.items.firstOrNull()?.artworkUri)
                 return@io LinkedPlaylist(collection, songs.onIo())
             }
         }
@@ -386,7 +401,7 @@ class YouTubeMusic(
             ::toSong,
         )
         val collection = Collection(
-            id = url,
+            id = playlistId(url),
             kind = CollectionKind.Playlist,
             title = info.name,
             subtitle = info.uploaderName?.takeIf { it.isNotBlank() },
@@ -409,7 +424,7 @@ class YouTubeMusic(
         Song(
             id = "yt:$id",
             title = extractor.name,
-            artist = extractor.uploaderName?.removeSuffix(" - Topic")?.takeIf { it.isNotBlank() },
+            artist = extractor.uploaderName.removeSuffix(" - Topic").takeIf { it.isNotBlank() },
             album = null,
             durationMs = extractor.length.takeIf { it > 0 }?.times(1000) ?: 0,
             uri = "$SCHEME://$id",
@@ -506,7 +521,7 @@ class YouTubeMusic(
             if (live) return resolved.getValue(liveKey).stream
             throw LiveStreamException(uri)
         }
-        if (live) error("youtube: $id is not live any more")
+        if (live) throw LiveStreamEndedException(uri)
         val streams = info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl }
         val audio = when (wanted) {
             AudioQuality.High -> streams.maxByOrNull { it.averageBitrate }
@@ -537,7 +552,8 @@ class YouTubeMusic(
         const val STREAM_TTL_MS = 3L * 60 * 60 * 1000
         // A live playlist is asked for again when the player falls out of it; keep it short.
         const val LIVE_TTL_MS = 30L * 60 * 1000
-        const val ARTWORK_SIZE = 544
+        /** How many pages in a row may come out empty after filtering before a list is taken to end. */
+        const val SKIPPED_PAGES = 3
     }
 
     /**
@@ -554,36 +570,53 @@ class YouTubeMusic(
     }
 
     /** Songs credited to [artist], from a song search for the name; other artists are dropped. */
-    private fun songsBy(artist: String): Page<Song> {
+    private suspend fun songsBy(artist: String): Page<Song> {
         val extractor = service.getSearchExtractor(artist, listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS), "")
         extractor.fetchPage()
         val name = artist.lowercase(Locale.ROOT)
         return page(extractor.initialPage, { io { extractor.getPage(it) } }) { item ->
             (item as? StreamInfoItem)?.let(::toSong)?.takeIf { credits(it.artist.orEmpty().lowercase(Locale.ROOT), name) }
-        }
+        }.skippingEmpty()
     }
 
     /**
-     * Whether [name] appears in [artists] as a whole name, as in "Queen & David Bowie", and not
-     * as the start of another one, as in "Queens of the Stone Age".
+     * This page, or when all its rows were dropped, the next one that keeps some, at most
+     * [SKIPPED_PAGES] further on. A pager takes a page with nothing new for the end of the list.
      */
-    private fun credits(artists: String, name: String): Boolean {
-        var from = artists.indexOf(name)
-        while (from >= 0) {
-            val end = from + name.length
-            val before = artists.getOrNull(from - 1)
-            val after = artists.getOrNull(end)
-            if (before?.isLetterOrDigit() != true && after?.isLetterOrDigit() != true) return true
-            from = artists.indexOf(name, from + 1)
+    private suspend fun <T> Page<T>.skippingEmpty(tries: Int = SKIPPED_PAGES): Page<T> {
+        val fetch = next
+        if (items.isEmpty() && fetch != null && tries > 0) return fetch().skippingEmpty(tries - 1)
+        return Page(items, fetch?.let { { it().skippingEmpty() } }, total)
+    }
+
+    /**
+     * Whether [name] is one of the names credited in [artists], as in "Queen & David Bowie", or
+     * the whole of one, as in "Simon & Garfunkel"; not a part of another name, as in "Gigi
+     * Finizio" or "Queens of the Stone Age".
+     */
+    private fun credits(artists: String, name: String): Boolean =
+        artists.split(", ", " feat. ", " ft. ", " x ").any { part ->
+            val credit = part.trim()
+            credit == name || credit.split(" & ").any { it.trim() == name }
         }
-        return false
+
+    /**
+     * The id of the playlist at [url], in the form Home and Explore give it, so a playlist found
+     * by a search or a pasted link is the same one as on Home, not a second.
+     */
+    private fun playlistId(url: String): String {
+        val list = url.substringAfter("list=", "").substringBefore('&')
+        return when (list.isEmpty()) {
+            true -> url
+            false -> "$MUSIC_ORIGIN/playlist?list=$list"
+        }
     }
 
     private fun toResult(item: InfoItem): SearchResult? = when (item) {
         is StreamInfoItem -> toSong(item)?.let(SearchResult::Track)
         is PlaylistInfoItem -> SearchResult.Group(
             Collection(
-                id = item.url,
+                id = playlistId(item.url),
                 kind = CollectionKind.Album,
                 title = item.name,
                 subtitle = item.uploaderName?.takeIf { it.isNotBlank() },
@@ -618,19 +651,16 @@ class YouTubeMusic(
     }
 
     /** The largest thumbnail, asked for at a size that suits the full player. */
-    private fun artwork(images: List<Image>): String? {
-        val url = images.maxByOrNull { it.height * it.width }?.url ?: return null
-        return url
-            .replace(SIZE_WH, "=w$ARTWORK_SIZE-h$ARTWORK_SIZE")
-            .replace(SIZE_S, "=s$ARTWORK_SIZE")
-    }
+    private fun artwork(images: List<Image>): String? =
+        images.maxByOrNull { it.height * it.width }?.url?.let(::atArtworkSize)
 
-    /** The headers a stream URL expects, which depend on the YouTube client it was issued to. */
+    /** Forgets the stream URLs kept for [uri], so the next open resolves it afresh. */
     override fun invalidate(uri: String) {
         val prefix = LiveStreams.plain(uri).removePrefix("$SCHEME://") + "@"
         resolved.keys.removeIf { it.startsWith(prefix) }
     }
 
+    /** The headers a stream URL expects, which depend on the YouTube client it was issued to. */
     private fun headersFor(url: String): Map<String, String> = when {
         YoutubeParsingHelper.isVisionOsStreamingUrl(url) ->
             mapOf("User-Agent" to YoutubeParsingHelper.getVisionOsUserAgent(null))
@@ -654,3 +684,11 @@ private val SIZE_WH = Regex("=w\\d+-h\\d+")
 
 /** The size part of an avatar URL, as in `=s88`. */
 private val SIZE_S = Regex("=s\\d+")
+
+/** The size covers and avatars are asked for at, enough for the full player. */
+private const val ARTWORK_SIZE = 544
+
+/** [url], a googleusercontent image, asked for at [ARTWORK_SIZE] whichever way it names its size. */
+internal fun atArtworkSize(url: String): String = url
+    .replace(SIZE_WH, "=w$ARTWORK_SIZE-h$ARTWORK_SIZE")
+    .replace(SIZE_S, "=s$ARTWORK_SIZE")

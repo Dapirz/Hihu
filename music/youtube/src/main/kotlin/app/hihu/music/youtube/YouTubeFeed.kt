@@ -143,6 +143,26 @@ internal class YouTubeFeed(
         }
     }
 
+    /**
+     * The songs of artist [channelId], from the playlist behind the Top songs shelf on their page,
+     * which holds all of them, page by page. The shelf's own few rows stand in when it links no
+     * playlist; null when the page has no such shelf.
+     */
+    fun artistSongs(channelId: String): Page<Song>? {
+        val shelf = sections(api.browse(browseId = channelId)).contents
+            .firstNotNullOfOrNull { it.getObject("musicShelfRenderer").takeIf { s -> s.isNotEmpty() } }
+            ?: return null
+        val all = shelf.getObject("bottomEndpoint").getObject("browseEndpoint").takeIf { it.isNotEmpty() }
+            ?: shelf.getObject("title").getArray("runs").objects().firstOrNull()
+                ?.getObject("navigationEndpoint")?.getObject("browseEndpoint")
+        val list = all?.getString("browseId", null)?.takeIf { it.startsWith("VL") }
+        if (list != null) return songs(api.browse(browseId = list, params = all.getString("params", null)))
+        val rows = shelf.getArray("contents").objects().mapNotNull { entry ->
+            (listSong(entry.getObject(ROW)) as? SearchResult.Track)?.song
+        }
+        return Page(rows, null).takeIf { rows.isNotEmpty() }
+    }
+
     /** Dislikes [videoId] or takes the dislike back; [api] must carry a session. */
     fun dislike(videoId: String, disliked: Boolean) = api.dislike(videoId, disliked)
 
@@ -351,7 +371,7 @@ internal class YouTubeFeed(
     private fun thumbnail(holder: JsonObject): String? {
         val url = holder.getObject("musicThumbnailRenderer").getObject("thumbnail").getArray("thumbnails").objects()
             .maxByOrNull { it.getInt("width", 0) }?.getString("url", null) ?: return null
-        return url.replace(SIZE_WH, "=w$ARTWORK_SIZE-h$ARTWORK_SIZE")
+        return atArtworkSize(url)
     }
 
     private companion object {
@@ -372,8 +392,6 @@ internal class YouTubeFeed(
         const val ARTIST = "MUSIC_PAGE_TYPE_ARTIST"
         const val PLAYLIST_URL = "https://music.youtube.com/playlist?list="
         const val CHANNEL_URL = "https://www.youtube.com/channel/"
-        const val ARTWORK_SIZE = 544
-        val SIZE_WH = Regex("=w\\d+-h\\d+")
         val YEAR = Regex("\\b(19|20)\\d{2}\\b")
         /** The newest few of an artist's albums, and of their singles. */
         const val RELEASES_PER_SHELF = 2
