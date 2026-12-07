@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,8 +79,10 @@ fun ShelfTitle(title: String) {
 }
 
 @Composable
-private fun SongGrid(songs: List<Song>, onSong: (Song, List<Song>) -> Unit, menu: SongMenu?) {
+private fun SongGrid(all: List<Song>, onSong: (Song, List<Song>) -> Unit, menu: SongMenu?) {
     val m = HihuTheme.metrics
+    // A feed can send the same song twice in a shelf, and a key used twice crashes the grid.
+    val songs = remember(all) { all.distinctBy { it.id } }
     val rows = songs.size.coerceAtMost(GRID_ROWS)
     // Each column is most of the screen wide, so the next column peeks in to show it scrolls.
     val column = LocalConfiguration.current.screenWidthDp.dp * m.shelfColumnShare
@@ -105,7 +108,7 @@ private fun SongGrid(songs: List<Song>, onSong: (Song, List<Song>) -> Unit, menu
 private fun CardRow(items: List<SearchResult>, songs: List<Song>, onSong: (Song, List<Song>) -> Unit, onOpen: (Collection) -> Unit) {
     val m = HihuTheme.metrics
     LazyRow(contentPadding = PaddingValues(horizontal = m.gapLg), horizontalArrangement = Arrangement.spacedBy(m.gapMd)) {
-        items(items, key = { it.key }) { item ->
+        items(items.distinctBy { it.key }, key = { it.key }) { item ->
             when (item) {
                 is SearchResult.Group -> Card(
                     title = item.collection.title,
@@ -162,7 +165,7 @@ fun MoodGrid(moods: List<Mood>, onOpen: (Mood) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(m.gapSm),
         modifier = Modifier.fillMaxWidth().height(m.moodHeight * MOOD_ROWS + m.gapSm),
     ) {
-        itemsIndexed(moods, key = { _, mood -> mood.ref }) { _, mood ->
+        itemsIndexed(moods.distinctBy { it.ref }, key = { _, mood -> mood.ref }) { _, mood ->
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = RoundedCornerShape(m.radiusSm),

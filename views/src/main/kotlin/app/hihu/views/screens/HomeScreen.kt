@@ -130,7 +130,8 @@ fun HomeScreen(
                     shelves.loading -> item(key = "loading") {
                         SkeletonShelves()
                     }
-                    shelves.failed -> item(key = "failed") {
+                    // A first page that came back empty, with nothing of the user's own above it, is as good as failed.
+                    shelves.failed || (shelves.loaded && shelves.items.isEmpty() && personal.isEmpty() && releases.isEmpty() && recent.isEmpty()) -> item(key = "failed") {
                         Column(Modifier.fillMaxWidth().padding(m.gapXl), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(stringResource(R.string.home_failed))
                             TextButton(onClick = home::refresh) { Text(stringResource(R.string.retry)) }

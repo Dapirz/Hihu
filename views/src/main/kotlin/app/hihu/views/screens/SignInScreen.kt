@@ -16,7 +16,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +43,15 @@ import app.hihu.views.R
 fun SignInScreen(account: Account, onDone: () -> Unit, onBack: () -> Unit) {
     val m = HihuTheme.metrics
     val done by rememberUpdatedState(onDone)
+    var web by remember { mutableStateOf<WebView?>(null) }
+    // Back goes one step back in Google's sign-in, as in a browser; from its first page it leaves.
+    BackHandler {
+        val page = web
+        when (page != null && page.canGoBack()) {
+            true -> page.goBack()
+            false -> onBack()
+        }
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = m.gapXs)) {
@@ -76,7 +89,7 @@ fun SignInScreen(account: Account, onDone: () -> Unit, onBack: () -> Unit) {
                         }
                     }
                     loadUrl(account.signInUrl)
-                }
+                }.also { web = it }
             },
             // Left before signing in finished, the web view's cookies would keep a half session.
             onRelease = {
@@ -84,6 +97,7 @@ fun SignInScreen(account: Account, onDone: () -> Unit, onBack: () -> Unit) {
                     removeAllCookies(null)
                     flush()
                 }
+                web = null
                 it.destroy()
             },
         )

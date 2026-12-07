@@ -71,7 +71,7 @@ data class Metrics(
     /** How strongly the unplayed part of the player's seek bar shows. */
     val seekTrackAlpha: Float = 0.35f,
     /** A colour circle in the theme picker. */
-    val swatch: Dp = 44.dp,
+    val swatch: Dp = 48.dp,
     val swatchRing: Dp = 3.dp,
 )
 

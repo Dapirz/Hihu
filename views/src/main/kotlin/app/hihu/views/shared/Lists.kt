@@ -143,6 +143,9 @@ fun SongList(
     BackHandler(enabled = choosing) { chosen = emptyList() }
     // Rows are copied so a drag can reorder them on screen before anything is saved.
     val rows = remember(songs) { songs.mapIndexed { i, song -> ReorderRow(key(i, song), song) }.toMutableStateList() }
+    // Where each row was before a drag moved it on screen: what plays and what is past go by that
+    // until the move is saved, so the highlight stays on its song mid-drag.
+    val origin = remember(songs) { rows.withIndex().associate { (i, row) -> row.key to i } }
     val onMoveNow by rememberUpdatedState(onMove)
     val reorder = remember(list, rows) { ReorderState(list, rows) { from, to -> onMoveNow?.invoke(from, to) } }
     if (onMove != null) AutoScrollWhileDragging(reorder)
@@ -156,6 +159,7 @@ fun SongList(
                 val rowMenu: (@Composable ColumnScope.(() -> Unit) -> Unit)? =
                     menu?.let { items -> { dismiss -> items(song, index, dismiss) } }
                 val dragged = reorder.dragging == row.key
+                val at = origin[row.key] ?: index
                 val handle: (@Composable () -> Unit)? = onMove?.let {
                     {
                         Icon(
@@ -176,7 +180,7 @@ fun SongList(
                 ) {
                     val songRow: @Composable () -> Unit = { SongRow(
                         song,
-                        playing = isPlaying(index, song),
+                        playing = isPlaying(at, song),
                         onClick = {
                             when (choosing) {
                                 true -> toggle(song)
@@ -189,7 +193,7 @@ fun SongList(
                         selected = choosing && song.id in chosen,
                         onLongClick = selectionBar?.let { { toggle(song) } },
                     ) }
-                    Box(Modifier.alpha(if (dimmed(index, song) && !dragged) DIMMED_ALPHA else 1f)) {
+                    Box(Modifier.alpha(if (dimmed(at, song) && !dragged) DIMMED_ALPHA else 1f)) {
                         // The row stays in the same wrapper while it is dragged: swapping it out would
                         // drop the drag handle mid-drag. Only the swipe is switched off.
                         when (onRemove != null) {

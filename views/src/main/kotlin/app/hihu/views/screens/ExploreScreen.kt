@@ -28,6 +28,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.hihu.views.shared.SkeletonRows
 import app.hihu.views.shared.SkeletonShelves
 import app.hihu.music.Collection
 import app.hihu.music.Mood
@@ -104,6 +105,9 @@ fun ExploreScreen(
                 }
             } else if (trending.failed) {
                 item(key = "chart-failed") { Retry(stringResource(R.string.explore_failed), explore::refresh) }
+            } else if (trending.loading && !page.loading) {
+                // Under a feed already shown, the chart still on its way shows as rows to come.
+                item(key = "chart-loading") { SkeletonRows() }
             }
         }
     }
