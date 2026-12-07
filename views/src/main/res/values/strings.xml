@@ -161,6 +161,7 @@
     <string name="stats_top_songs">Top songs</string>
     <string name="stats_top_artists">Top artists</string>
     <string name="stats_empty">Listening time counts from version 1.19.0 on. Play some music and come back.</string>
+    <string name="lyrics_seek_here">Play from this line</string>
     <string name="stats_period_empty">No music in this period. Pick a longer one to see earlier listening.</string>
     <string name="stats_note">Counted on this phone only, never sent anywhere.</string>
     <string name="settings_theme">Theme</string>

@@ -130,6 +130,9 @@ suspend fun keepCover(context: Context, uri: String) = Covers.keep(context, uri)
 /** Lets go of the cover kept for [uri], once the last download that showed it is removed. */
 fun forgetCover(context: Context, uri: String) = Covers.forget(context, uri)
 
+/** Lets go of every cover kept on the phone but those of [keep], half-written ones included. */
+suspend fun sweepCovers(context: Context, keep: Collection<String>) = Covers.sweep(context, keep)
+
 /**
  * The process-wide cover cache, bounded by bytes so a long scroll of search results cannot grow
  * it without limit. A miss is remembered too, so files without art are not re-read, but an image
@@ -227,13 +230,25 @@ private object Covers {
             file.parentFile?.mkdirs()
             // Written aside and then moved, so a cut-off write never looks like a cover.
             val part = File(file.parentFile, file.name + ".part")
-            part.writeBytes(bytes)
+            try {
+                part.writeBytes(bytes)
+            } catch (e: java.io.IOException) {
+                // A full disk leaves no half-written file behind.
+                part.delete()
+                throw e
+            }
             if (!part.renameTo(file)) part.delete()
         }
     }
 
     fun forget(context: Context, uri: String) {
         if (uri.startsWith("http")) kept(context, uri).delete()
+    }
+
+    suspend fun sweep(context: Context, keep: Collection<String>) = withContext(Dispatchers.IO) {
+        val names = keep.filter { it.startsWith("http") }.mapTo(HashSet()) { kept(context, it).name }
+        File(context.filesDir, KEPT_FOLDER).listFiles()?.filterNot { it.name in names }?.forEach { it.delete() }
+        Unit
     }
 
     /** Where the cover of [uri] is kept on the phone: named by a digest, never by the address. */
@@ -245,9 +260,11 @@ private object Covers {
     /** Fetches an image URL and decodes it no larger than needed for [px]. */
     private fun download(context: Context, url: String, px: Int): Bitmap? {
         // A cover kept for a download comes from the phone, network or not.
+        val small = smaller(url, px)
         val bytes = fetched.get(url)
             ?: kept(context, url).takeIf { it.exists() }?.readBytes()
-            ?: fetch(url).also { fetched.put(url, it) }
+            ?: fetched.get(small)
+            ?: fetch(small).also { fetched.put(small, it) }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
@@ -259,6 +276,18 @@ private object Covers {
             inPreferredConfig = Bitmap.Config.HARDWARE
         }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }
+
+    /**
+     * [url] asked for at [SMALL_PX] when the cover is drawn no larger than that, for Google's
+     * image servers, which take the size in the address; any other address as it is. A cover
+     * kept for a download stays at the size the provider gave.
+     */
+    private fun smaller(url: String, px: Int): String {
+        if (px > SMALL_PX) return url
+        val host = runCatching { URL(url).host }.getOrNull() ?: return url
+        if (GOOGLE_IMAGE_HOSTS.none { host == it || host.endsWith(".$it") }) return url
+        return url.replace(SIZE_WH, "=w$SMALL_PX-h$SMALL_PX").replace(SIZE_S, "=s$SMALL_PX")
     }
 
     /** The bytes at [url]; an answer other than success is an error, not an image. */
@@ -293,4 +322,10 @@ private object Covers {
     private const val MAX_FETCHED_BYTES = 4 * 1024 * 1024
     private const val KEPT_FOLDER = "covers"
     private val HTTP_SUCCESS = 200..299
+
+    /** The size a cover drawn in a row is asked for at: a tenth of the bytes of the full one. */
+    private const val SMALL_PX = 180
+    private val GOOGLE_IMAGE_HOSTS = listOf("googleusercontent.com", "ggpht.com")
+    private val SIZE_WH = Regex("=w\\d+-h\\d+")
+    private val SIZE_S = Regex("=s\\d+")
 }

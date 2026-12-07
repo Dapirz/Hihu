@@ -41,6 +41,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +113,8 @@ fun PlayerScreen(
     val lyricLine by preferences.lyricsLine.collectAsStateWithLifecycle()
     val colors = rememberCoverColors(now.artworkUri)
     DarkSystemBars()
+    // The version switch shows here, so the playing track's other version is looked up meanwhile.
+    DisposableEffect(playback) { onDispose(playback.watchVersions()) }
     val background = Brush.verticalGradient(listOf(colors.base, colors.tint))
     val close by rememberUpdatedState(onClose)
     // How far the view is dragged down; it follows the finger at half the distance.
@@ -292,6 +295,8 @@ private fun SeekBar(now: NowPlaying, streamQuality: StreamQuality, colors: Cover
                 dragging = null
             },
             valueRange = 0f..duration,
+            // With no length known yet, touching it could only seek to the start.
+            enabled = now.durationMs > 0,
             colors = sliderColors,
             // A thin line with a round thumb, rather than Material's thick track and bar thumb.
             thumb = {
@@ -438,7 +443,7 @@ private fun Transport(now: NowPlaying, playback: Playback, colors: CoverColors) 
             Icon(painterResource(Icons.previous), stringResource(R.string.previous), Modifier.size(if (m.compact) m.iconLg else m.iconXl))
         }
         IconButton(onClick = playback::toggle, colors = toggled, modifier = Modifier.size(m.playButton)) {
-            val (icon, label) = when (now.isPlaying) {
+            val (icon, label) = when (now.showsPause) {
                 true -> Icons.pause to R.string.pause
                 false -> Icons.play to R.string.play
             }

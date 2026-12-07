@@ -75,13 +75,15 @@ fun CollectionScreen(
     val artistRadio = remember(open.collection) {
         { radio.startArtist(open.collection) }.takeIf { radio.hasArtistRadio(open.collection) }
     }
-    // A null start is Play all, which also turns shuffle off.
+    val gathering by open.gatheringAll.collectAsStateWithLifecycle()
+    // A null start is Play all, which also turns shuffle off. A mix tops itself up as it plays;
+    // anything else queues all its songs, loading the pages not shown yet first.
     val play = { list: List<Song>, start: Int?, shuffle: Boolean ->
         onPlayed()
         when {
             mix -> radio.playMix(open.collection, list, start ?: 0, shuffle)
-            shuffle || start == null -> playback.playAll(list, shuffle)
-            else -> playback.play(list, start)
+            shuffle || start == null -> open.withAll { playback.playAll(it, shuffle) }
+            else -> open.withAll { playback.play(it, start) }
         }
     }
 
@@ -104,7 +106,7 @@ fun CollectionScreen(
                 padding = padding,
                 onPlay = { index -> play(songs.items, index, false) },
                 more = songs.more(open::loadMore),
-                header = { Header(open, songs.items, songs.total, play, artistRadio, radioLoading) },
+                header = { Header(open, songs.items, songs.total, play, artistRadio, radioLoading, gathering) },
                 selectionBar = { chosen, done -> SelectionBar(chosen, done) },
                 menu = { song, _, dismiss -> CommonSongItems(song, dismiss) },
             )
@@ -120,6 +122,8 @@ private fun Header(
     play: (List<Song>, Int?, Boolean) -> Unit,
     onRadio: (() -> Unit)? = null,
     radioLoading: Boolean = false,
+    /** Whether the rest of the songs are loading before they play, shown on Play all. */
+    gathering: Boolean = false,
 ) {
     val m = HihuTheme.metrics
     // An album's length is only known once its page is open; an artist's count is subscribers.
@@ -155,11 +159,14 @@ private fun Header(
             )
         }
         HeaderButtons(Modifier.padding(top = m.gapLg)) {
-            Button(onClick = { play(songs, null, false) }, enabled = songs.isNotEmpty()) {
-                Icon(painterResource(Icons.play), contentDescription = null, Modifier.size(m.iconSm))
+            Button(onClick = { play(songs, null, false) }, enabled = songs.isNotEmpty() && !gathering) {
+                when (gathering) {
+                    true -> CircularProgressIndicator(Modifier.size(m.iconSm), strokeWidth = m.spinnerStroke)
+                    false -> Icon(painterResource(Icons.play), contentDescription = null, Modifier.size(m.iconSm))
+                }
                 ButtonLabel(stringResource(R.string.play_all))
             }
-            FilledTonalButton(onClick = { play(songs, null, true) }, enabled = songs.isNotEmpty()) {
+            FilledTonalButton(onClick = { play(songs, null, true) }, enabled = songs.isNotEmpty() && !gathering) {
                 Icon(painterResource(Icons.shuffle), contentDescription = null, Modifier.size(m.iconSm))
                 ButtonLabel(stringResource(R.string.shuffle))
             }

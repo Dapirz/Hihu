@@ -147,6 +147,7 @@
     <string name="stats_top_songs">Lagu teratas</string>
     <string name="stats_top_artists">Artis teratas</string>
     <string name="stats_empty">Waktu mendengarkan dihitung mulai versi 1.19.0. Putar lagu dulu, lalu balik lagi.</string>
+    <string name="lyrics_seek_here">Putar dari baris ini</string>
     <string name="stats_period_empty">Belum ada lagu di periode ini. Pilih periode yang lebih panjang buat lihat yang sebelumnya.</string>
     <string name="stats_note">Dihitung di HP ini saja, tidak dikirim ke mana pun.</string>
     <string name="settings_theme">Tema</string>

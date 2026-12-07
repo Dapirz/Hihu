@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -162,13 +163,16 @@ private fun Synced(lines: List<LyricLine>, latin: List<String?>?, source: String
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val third = with(LocalDensity.current) { (maxHeight / 3).roundToPx() }
         LaunchedEffect(current) { list.animateScrollToItem(current.coerceAtLeast(0), -third) }
+        val seekHere = stringResource(R.string.lyrics_seek_here)
         LazyColumn(state = list, contentPadding = PaddingValues(vertical = maxHeight / 3), modifier = Modifier.fillMaxSize()) {
             itemsIndexed(rows, key = { i, row -> "$i:${row.timeMs}" }) { i, row ->
                 val active = i == current
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { onSeek((row.timeMs + offsetMs).coerceAtLeast(0)) }
+                        .clickable(onClickLabel = seekHere) { onSeek((row.timeMs + offsetMs).coerceAtLeast(0)) }
+                        // The line being sung is told apart by more than its weight and colour.
+                        .semantics { selected = active }
                         .padding(vertical = m.gapSm),
                 ) {
                     Text(
@@ -390,13 +394,14 @@ private fun Timing(offsetMs: Long, colors: CoverColors, onShift: (Long) -> Unit,
 @Composable
 private fun smoothPosition(now: NowPlaying): State<Long> {
     val position = remember { mutableLongStateOf(now.positionMs) }
-    LaunchedEffect(now.positionMs, now.isPlaying) {
+    LaunchedEffect(now.positionMs, now.isPlaying, now.speed) {
         val base = now.positionMs
         val start = SystemClock.elapsedRealtime()
         position.longValue = base
         while (now.isPlaying) {
             delay(FRAME_MS)
-            position.longValue = base + (SystemClock.elapsedRealtime() - start)
+            // The song moves on at its playing speed, not at the clock's.
+            position.longValue = base + ((SystemClock.elapsedRealtime() - start) * now.speed).toLong()
         }
     }
     return position

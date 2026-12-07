@@ -88,7 +88,8 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             ScreenTitle(stringResource(R.string.brand), onSettings = onSettings, modifier = Modifier.padding(vertical = m.titleGap))
-            LazyColumn(state = list, contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())) {
+            // Room at the end for the shuffle button, so it never sits on the last card.
+            LazyColumn(state = list, contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + m.fabSize + m.gapLg * 2)) {
                 if (recent.isNotEmpty() && recentAfter < 0) item(key = "recent-sources") { recentShelf() }
                 itemsIndexed(personal, key = { _, row -> row::class.simpleName.orEmpty() }) { index, row ->
                     val title = when (row) {

@@ -32,6 +32,8 @@ data class Metrics(
     val iconLg: Dp = 32.dp,
     val iconXl: Dp = 40.dp,
     val roundButton: Dp = 48.dp,
+    /** Material's floating action button, which Home's list leaves room for at its end. */
+    val fabSize: Dp = 56.dp,
     val playButton: Dp = 76.dp,
     val divider: Dp = 1.dp,
     val seekTrack: Dp = 4.dp,

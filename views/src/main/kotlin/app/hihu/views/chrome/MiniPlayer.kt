@@ -137,7 +137,7 @@ fun MiniPlayer(
                     Icon(painterResource(Icons.previous), stringResource(R.string.previous), Modifier.size(m.iconMd))
                 }
                 IconButton(onClick = onToggle, colors = buttons) {
-                    val (icon, label) = when (now.isPlaying) {
+                    val (icon, label) = when (now.showsPause) {
                         true -> Icons.pause to R.string.pause
                         false -> Icons.play to R.string.play
                     }

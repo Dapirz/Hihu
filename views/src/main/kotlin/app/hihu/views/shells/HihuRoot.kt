@@ -299,7 +299,9 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
     // Home's shuffle button plays the hearts, or what was played lately when there are none.
     val hearted by app.favorites.songs.collectAsStateWithLifecycle()
     val played by app.history.recent.collectAsStateWithLifecycle()
-    val shufflePool = hearted.ifEmpty { played }
+    // Hidden songs and artists stay out of it, as they do out of Home's rows.
+    val gone by app.hidden.rule.collectAsStateWithLifecycle()
+    val shufflePool = remember(hearted, played, gone) { hearted.ifEmpty { played }.filterNot(gone::hides) }
     // Each screen keeps what it saves, like how far its list is scrolled, while another covers it.
     val saved = rememberSaveableStateHolder()
     val openSettings = { navigator.push(Destination.Settings) }
