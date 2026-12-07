@@ -46,7 +46,7 @@ class Home(
     private val radio: MusicRadio,
     history: History,
     favorites: Favorites,
-    private val hidden: StateFlow<Set<String>>,
+    private val hidden: StateFlow<HiddenSongs.Rule>,
     private val scope: CoroutineScope,
 ) {
     private val pager = Pager<Shelf>(scope, Shelf::title, "home")
@@ -64,10 +64,10 @@ class Home(
             val lately = recent.take(LATELY).mapTo(HashSet(), Song::id)
             listOfNotNull(
                 // A hidden song stays in the history, so every row leaves it out here.
-                recent.filter { it.id !in gone }.take(ROW_SIZE).takeIf { it.isNotEmpty() }?.let(PersonalRow::KeepListening),
-                most.filter { it.id !in gone }.takeIf { it.isNotEmpty() }?.let(PersonalRow::MostPlayed),
-                hearted.filter { it.id !in lately && it.id !in gone }.take(ROW_SIZE).takeIf { it.isNotEmpty() }?.let(PersonalRow::Forgotten),
-                like?.let { row -> row.copy(songs = row.songs.filter { it.id !in gone }) }?.takeIf { it.songs.isNotEmpty() },
+                recent.filterNot(gone::hides).take(ROW_SIZE).takeIf { it.isNotEmpty() }?.let(PersonalRow::KeepListening),
+                most.filterNot(gone::hides).takeIf { it.isNotEmpty() }?.let(PersonalRow::MostPlayed),
+                hearted.filter { it.id !in lately && !gone.hides(it) }.take(ROW_SIZE).takeIf { it.isNotEmpty() }?.let(PersonalRow::Forgotten),
+                like?.let { row -> row.copy(songs = row.songs.filterNot(gone::hides)) }?.takeIf { it.songs.isNotEmpty() },
             )
         }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
@@ -150,7 +150,7 @@ class Home(
                 // Not a song already on the rows of history, nor the same song twice, as a song
                 // and its music video often come one after the other.
                 val heard = recentSongs.value.mapTo(HashSet(), ::sameSong)
-                val songs = radio.radio(seed).items.filter { it.id !in hidden.value && heard.add(sameSong(it)) }.take(ROW_SIZE)
+                val songs = radio.radio(seed).items.filter { !hidden.value.hides(it) && heard.add(sameSong(it)) }.take(ROW_SIZE)
                 similar.value = PersonalRow.Similar(artist, songs).takeIf { songs.isNotEmpty() }
             } catch (e: CancellationException) {
                 throw e

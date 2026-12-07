@@ -13,7 +13,11 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -28,14 +32,19 @@ import app.hihu.views.R
 
 /**
  * A one-line field that narrows the list under it as the user types. It takes focus when it
- * appears; the close button clears it and hides it again through [onClose].
+ * first appears; the close button clears it and hides it again through [onClose].
  */
 @Composable
 fun FilterField(text: String, onTextChange: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val m = HihuTheme.metrics
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // Only when it first opens, not again each time the screen comes back with it open.
+    var tookFocus by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!tookFocus) focus.requestFocus()
+        tookFocus = true
+    }
     TextField(
         value = text,
         onValueChange = onTextChange,

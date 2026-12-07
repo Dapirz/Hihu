@@ -413,6 +413,14 @@ class Playback(
         }
     }
 
+    /** Takes every song [test] matches out of what is still to come; the one playing plays on. */
+    fun dropUpcoming(test: (Song) -> Boolean) {
+        val c = controller ?: return
+        for (i in c.mediaItemCount - 1 downTo 0) {
+            if (i != c.currentMediaItemIndex && test(toSong(c.getMediaItemAt(i)))) c.removeMediaItem(i)
+        }
+    }
+
     /**
      * Takes out the songs before the one playing. Not while shuffling: then the songs before it in
      * the list are not the ones that played.
@@ -625,6 +633,16 @@ class Playback(
 
     fun seekTo(positionMs: Long) = controller?.seekTo(positionMs) ?: Unit
 
+    /**
+     * Opens the song playing again where it is, so its stream is fetched anew, as after another
+     * quality is picked for it. Playing or paused, it stays so.
+     */
+    fun reopen() {
+        val c = controller ?: return
+        c.stop()
+        c.prepare()
+    }
+
     /** Copies the controller into [state], and keeps the position ticking while playing on screen. */
     private fun sync() {
         val c = controller ?: return
@@ -812,7 +830,7 @@ private fun toMediaItem(song: Song): MediaItem {
 }
 
 /** The [Song] a queue item was made from, read back from what [toMediaItem] put in it. */
-private fun toSong(item: MediaItem): Song {
+fun toSong(item: MediaItem): Song {
     val meta = item.mediaMetadata
     return Song(
         id = item.mediaId,

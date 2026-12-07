@@ -1,5 +1,6 @@
 package app.hihu.views.chrome
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -104,12 +105,25 @@ fun MiniPlayer(
             ) {
                 Artwork(now.artworkUri, m.miniArtwork, Modifier.nowPlayingCover(), radius = m.miniArtwork / 2)
                 Column(modifier = Modifier.weight(1f).padding(horizontal = m.gapMd)) {
+                    // A title too long for the bar runs across it while the song plays, with a
+                    // rest between passes; paused, it stands still, cut off at the end.
                     Text(
                         now.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        overflow = when (now.isPlaying) {
+                            true -> TextOverflow.Clip
+                            false -> TextOverflow.Ellipsis
+                        },
+                        modifier = when (now.isPlaying) {
+                            true -> Modifier.basicMarquee(
+                                iterations = Int.MAX_VALUE,
+                                initialDelayMillis = MARQUEE_DELAY_MS,
+                                repeatDelayMillis = MARQUEE_DELAY_MS,
+                            )
+                            false -> Modifier
+                        },
                     )
                     Text(
                         now.artist ?: stringResource(R.string.unknown_artist),
@@ -157,3 +171,6 @@ fun MiniPlayer(
 }
 
 private const val TRACK_ALPHA = 0.3f
+
+/** How long a long title rests before it runs, and between runs. */
+private const val MARQUEE_DELAY_MS = 3_000

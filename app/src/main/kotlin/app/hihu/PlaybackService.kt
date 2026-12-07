@@ -30,6 +30,16 @@ import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
+import androidx.media3.session.CommandButton
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import androidx.media3.common.PlaybackParameters
+import android.os.Bundle
+import app.hihu.state.toSong
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlin.math.pow
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -109,10 +119,46 @@ class PlaybackService : MediaSessionService() {
             }
         })
         player.addListener(retrying)
+        val app = application as HihuApplication
         // Followed for as long as the service runs; the player reads it as it plays.
-        skipping = (application as HihuApplication).scope.launch {
-            (application as HihuApplication).state.preferences.skipSilence.collect { player.skipSilenceEnabled = it }
+        skipping = app.scope.launch {
+            app.state.preferences.skipSilence.collect { player.skipSilenceEnabled = it }
         }
+        tuning = app.scope.launch {
+            // A broadcast plays as it happens, at its own pace; the setting holds for the next song.
+            combine(
+                app.state.preferences.speed,
+                app.state.preferences.semitones,
+                app.state.playback.state.map { it.live }.distinctUntilChanged(),
+                ::Triple,
+            ).collect { (wantedSpeed, wantedSemitones, live) ->
+                val speed = when (live) {
+                    true -> 1f
+                    false -> wantedSpeed
+                }
+                val semitones = when (live) {
+                    true -> 0
+                    false -> wantedSemitones
+                }
+                val pitch = 2.0.pow(semitones / SEMITONES_PER_OCTAVE).toFloat()
+                player.playbackParameters = PlaybackParameters(speed, pitch)
+                // The audio DSP plays at the recorded speed and pitch only, so a changed one plays on the CPU.
+                val offload = when (speed == 1f && semitones == 0) {
+                    true -> AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+                    false -> AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+                }
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setAudioOffloadPreferences(
+                        AudioOffloadPreferences.Builder().setAudioOffloadMode(offload).setIsGaplessSupportRequired(true).build(),
+                    )
+                    .build()
+            }
+        }
+        // The heart shows filled for a song in Favorites, and follows it changing anywhere.
+        hearts = app.scope.launch { app.state.favorites.ids.collect { showHeart() } }
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = showHeart()
+        })
         connectivity.registerDefaultNetworkCallback(network)
         session = MediaSession.Builder(this, player)
             .setSessionActivity(open)
@@ -120,9 +166,40 @@ class PlaybackService : MediaSessionService() {
             .build()
         audio.registerAudioDeviceCallback(headphones, null)
         contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volume)
+        showHeart()
     }
 
     private var skipping: Job? = null
+    private var tuning: Job? = null
+    private var hearts: Job? = null
+
+    /**
+     * Puts the heart on the notification and the phone's media controls, filled when the song
+     * playing is in Favorites. Tapping it is [HEART], handled by [Callback.onCustomCommand].
+     */
+    @OptIn(UnstableApi::class)
+    private fun showHeart() {
+        val session = session ?: return
+        val id = session.player.currentMediaItem?.mediaId
+        val liked = id != null && id in (application as HihuApplication).state.favorites.ids.value
+        val button = CommandButton.Builder(
+            when (liked) {
+                true -> CommandButton.ICON_HEART_FILLED
+                false -> CommandButton.ICON_HEART_UNFILLED
+            },
+        )
+            .setDisplayName(
+                getString(
+                    when (liked) {
+                        true -> app.hihu.views.R.string.favorite_remove
+                        false -> app.hihu.views.R.string.favorite_add
+                    },
+                ),
+            )
+            .setSessionCommand(HEART)
+            .build()
+        session.setMediaButtonPreferences(listOf(button))
+    }
 
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
@@ -304,6 +381,8 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         skipping?.cancel()
+        tuning?.cancel()
+        hearts?.cancel()
         runCatching { connectivity.unregisterNetworkCallback(network) }
         // Nothing here may stop the player below from being released.
         runCatching { audio.unregisterAudioDeviceCallback(headphones) }
@@ -323,6 +402,34 @@ class PlaybackService : MediaSessionService() {
      * back the saved queue when playing is resumed after Hihu was closed.
      */
     private class Callback(private val app: HihuApplication) : MediaSession.Callback {
+        /**
+         * Every controller may tap the heart: the notification, the phone's media controls, a watch.
+         * Only trusted ones, like the system's, may also change the queue, speed and modes; another
+         * app connecting gets the read-only commands, as without this override.
+         */
+        @OptIn(UnstableApi::class)
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val commands = when (controller.isTrusted) {
+                true -> MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                false -> MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_SESSION_COMMANDS
+            }
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                .setAvailableSessionCommands(commands.buildUpon().add(HEART).build())
+                .build()
+        }
+
+        /** The heart: the song playing goes into Favorites, or out if it was there. */
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction != HEART_ACTION) return super.onCustomCommand(session, controller, customCommand, args)
+            session.player.currentMediaItem?.let { app.state.favorites.toggle(toSong(it)) }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -357,6 +464,9 @@ class PlaybackService : MediaSessionService() {
 
     private companion object {
         const val TAG = "Hihu"
+        const val HEART_ACTION = "app.hihu.HEART"
+        val HEART = SessionCommand(HEART_ACTION, Bundle.EMPTY)
+        const val SEMITONES_PER_OCTAVE = 12.0
         const val MAX_RETRIES = 3
         const val FIRST_RETRY_MS = 2_000L
         /** How long after unplugging, plugging back in still carries the song on. */

@@ -61,6 +61,18 @@ import app.hihu.state.NowPlaying
 import app.hihu.state.Playback
 import app.hihu.state.Repeat
 import app.hihu.state.SongLyrics
+import app.hihu.state.StreamQuality
+import app.hihu.views.chrome.SpeedSheet
+import app.hihu.views.chrome.InfoItem
+import app.hihu.views.chrome.HideArtistItems
+import app.hihu.music.AudioQuality
+import app.hihu.views.shared.LocalSongBadges
+import app.hihu.views.shared.RowBadge
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
 import app.hihu.state.Preferences
 import androidx.compose.runtime.saveable.rememberSaveable
 import app.hihu.ui.CoverColors
@@ -91,6 +103,7 @@ fun PlayerScreen(
     playback: Playback,
     lyrics: SongLyrics,
     preferences: Preferences,
+    streamQuality: StreamQuality,
     onClose: () -> Unit,
     onQueue: () -> Unit,
 ) {
@@ -162,7 +175,7 @@ fun PlayerScreen(
                     if (!now.live) LyricsButton(showLyrics, colors) { showLyrics = !showLyrics }
                     QueueButton(onQueue)
                 }
-                SongMenu(now)
+                SongMenu(now, preferences)
             }
             // Wider than tall, a phone on its side or a tablet: the cover beside the controls.
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -204,7 +217,7 @@ fun PlayerScreen(
                     }
                     when (now.live) {
                         true -> LiveLabel(colors)
-                        false -> SeekBar(now, colors, onSeek = playback::seekTo)
+                        false -> SeekBar(now, streamQuality, colors, onSeek = playback::seekTo)
                     }
                     Transport(now, playback, colors)
                     if (!m.compact) {
@@ -254,7 +267,7 @@ private fun LiveLabel(colors: CoverColors) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SeekBar(now: NowPlaying, colors: CoverColors, onSeek: (Long) -> Unit) {
+private fun SeekBar(now: NowPlaying, streamQuality: StreamQuality, colors: CoverColors, onSeek: (Long) -> Unit) {
     val m = HihuTheme.metrics
     // While the thumb is held the slider shows the drag position instead of the live one. A new
     // song starts with none, so a hold that outlived the old song cannot seek in the new one.
@@ -298,21 +311,105 @@ private fun SeekBar(now: NowPlaying, colors: CoverColors, onSeek: (Long) -> Unit
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatDuration(position.toLong()), style = MaterialTheme.typography.labelMedium, color = colors.contentMuted)
-            // How the song is coded, as the player reads it: "Opus · 130 kbps".
-            now.format?.let { format ->
-                Text(
-                    when (val kbps = format.kbps) {
-                        null -> format.codec
-                        else -> stringResource(R.string.stream_format, format.codec, kbps)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.contentMuted,
-                )
-            }
+            FormatLabel(now, streamQuality, colors)
             Text(formatDuration(now.durationMs), style = MaterialTheme.typography.labelMedium, color = colors.contentMuted)
         }
     }
 }
+
+/**
+ * How the song is coded, as the player reads it, and for a streamed song the quality it opened
+ * in: "Opus · High". Tapping a streamed song's label picks another quality for it alone.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FormatLabel(now: NowPlaying, streamQuality: StreamQuality, colors: CoverColors) {
+    val m = HihuTheme.metrics
+    val opened by streamQuality.opened.collectAsStateWithLifecycle()
+    val downloaded = now.songId?.let { LocalSongBadges.current[it] } == RowBadge.Downloaded
+    // A download, a file on the phone or a broadcast has no quality to pick.
+    val quality = now.song?.uri?.let(opened::get)?.takeUnless { now.live || downloaded }
+    val format = now.format
+    var picking by remember { mutableStateOf(false) }
+    val text = when {
+        format != null && quality != null -> stringResource(R.string.stream_format_quality, format.codec, stringResource(quality.label))
+        quality != null -> stringResource(quality.label)
+        format == null -> return
+        else -> when (val kbps = format.kbps) {
+            null -> format.codec
+            else -> stringResource(R.string.stream_format, format.codec, kbps)
+        }
+    }
+    val change = stringResource(R.string.stream_quality_change)
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = colors.contentMuted,
+        modifier = when (quality) {
+            null -> Modifier
+            else -> Modifier
+                .clip(RoundedCornerShape(m.radiusSm))
+                .clickable(onClickLabel = change, role = Role.Button) { picking = true }
+                .padding(horizontal = m.gapSm)
+        },
+    )
+    if (picking && quality != null) {
+        ModalBottomSheet(onDismissRequest = { picking = false }) {
+            Text(
+                stringResource(R.string.stream_quality_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = m.gapXl),
+            )
+            Text(
+                stringResource(R.string.stream_quality_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = m.gapXl, vertical = m.gapSm),
+            )
+            Column(Modifier.selectableGroup().padding(bottom = m.gapXl)) {
+                AudioQuality.entries.forEach { option ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = option == quality, role = Role.RadioButton) {
+                                picking = false
+                                if (option != quality) streamQuality.choose(option)
+                            }
+                            .padding(horizontal = m.gapLg, vertical = m.gapSm),
+                    ) {
+                        RadioButton(selected = option == quality, onClick = null)
+                        Column(Modifier.padding(start = m.gapMd)) {
+                            Text(stringResource(option.label), style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                stringResource(option.detail),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The name Settings give this quality. */
+private val AudioQuality.label: Int
+    get() = when (this) {
+        AudioQuality.High -> R.string.quality_high
+        AudioQuality.Normal -> R.string.quality_normal
+        AudioQuality.DataSaver -> R.string.quality_saver
+    }
+
+/** The line Settings show under this quality. */
+private val AudioQuality.detail: Int
+    get() = when (this) {
+        AudioQuality.High -> R.string.quality_high_detail
+        AudioQuality.Normal -> R.string.quality_normal_detail
+        AudioQuality.DataSaver -> R.string.quality_saver_detail
+    }
 
 @Composable
 private fun Transport(now: NowPlaying, playback: Playback, colors: CoverColors) {
@@ -393,11 +490,13 @@ private fun SwipeToSkip(now: NowPlaying, playback: Playback, content: @Composabl
 
 /** More for the playing song: a radio from it, add it to a playlist, share, download, or never play it again. */
 @Composable
-private fun SongMenu(now: NowPlaying) {
+private fun SongMenu(now: NowPlaying, preferences: Preferences) {
     val m = HihuTheme.metrics
     val actions = LocalSongActions.current
     val song = now.song ?: return
     var open by remember { mutableStateOf(false) }
+    var tuning by remember { mutableStateOf(false) }
+    if (tuning) SpeedSheet(preferences, onDismiss = { tuning = false })
     Box {
         IconButton(onClick = { open = true }) {
             Icon(painterResource(Icons.more), stringResource(R.string.more), Modifier.size(m.iconMd))
@@ -411,7 +510,16 @@ private fun SongMenu(now: NowPlaying) {
             ShareItem(song) { open = false }
             // A broadcast cannot be kept: it has no end to download up to.
             if (!now.live) DownloadItems(song) { open = false }
+            // A broadcast plays as it happens, at its own pace.
+            if (!now.live) {
+                MenuItem(R.string.speed_title) {
+                    open = false
+                    tuning = true
+                }
+            }
+            InfoItem(song) { open = false }
             HideItem(song) { open = false }
+            HideArtistItems(song) { open = false }
         }
     }
 }

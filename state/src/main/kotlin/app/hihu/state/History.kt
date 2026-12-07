@@ -47,6 +47,7 @@ class History(private val store: Store, private val scope: CoroutineScope) {
                       AND id NOT IN (SELECT song_id FROM downloads)
                       AND id NOT IN (SELECT song_id FROM like_queue)
                       AND id NOT IN (SELECT song_id FROM hidden_songs)
+                      AND id NOT IN (SELECT song_id FROM listening)
                     """,
                 )
             }

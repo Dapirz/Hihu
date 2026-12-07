@@ -25,6 +25,18 @@ class Preferences(context: Context) {
     private val _palette = MutableStateFlow(read(KEY_PALETTE, Palette.Wallpaper))
     val palette: StateFlow<Palette> = _palette.asStateFlow()
 
+    /**
+     * The app's colours taken from the cover of the song playing, in place of [palette], which
+     * stays for songs without a cover and for when this is off. Off by default.
+     */
+    private val _coverColors = MutableStateFlow(prefs.getBoolean(KEY_COVER_COLORS, false))
+    val coverColors: StateFlow<Boolean> = _coverColors.asStateFlow()
+
+    fun setCoverColors(value: Boolean) {
+        _coverColors.value = value
+        prefs.edit().putBoolean(KEY_COVER_COLORS, value).apply()
+    }
+
     /** Pure black backgrounds in the dark theme, for AMOLED screens. */
     private val _black = MutableStateFlow(prefs.getBoolean(KEY_BLACK, false))
     val black: StateFlow<Boolean> = _black.asStateFlow()
@@ -47,6 +59,37 @@ class Preferences(context: Context) {
     fun setResumeOnConnect(value: Boolean) {
         _resumeOnConnect.value = value
         prefs.edit().putBoolean(KEY_RESUME_ON_CONNECT, value).apply()
+    }
+
+    /**
+     * How fast songs play, 1 being as recorded, and how many semitones up or down they sound,
+     * apart from the speed. Kept until changed back; the player reads both as it plays.
+     */
+    private val _speed = MutableStateFlow(prefs.getFloat(KEY_SPEED, NORMAL_SPEED))
+    val speed: StateFlow<Float> = _speed.asStateFlow()
+    private val _semitones = MutableStateFlow(prefs.getInt(KEY_SEMITONES, 0))
+    val semitones: StateFlow<Int> = _semitones.asStateFlow()
+
+    fun setSpeed(value: Float) {
+        _speed.value = value
+        prefs.edit().putFloat(KEY_SPEED, value).apply()
+    }
+
+    fun setSemitones(value: Int) {
+        _semitones.value = value
+        prefs.edit().putInt(KEY_SEMITONES, value).apply()
+    }
+
+    /**
+     * Keeping the songs streamed lately on the phone, up to a set size, so playing one again uses
+     * no data. On by default; turned off, what was kept is let go.
+     */
+    private val _keepStreamed = MutableStateFlow(prefs.getBoolean(KEY_KEEP_STREAMED, true))
+    val keepStreamed: StateFlow<Boolean> = _keepStreamed.asStateFlow()
+
+    fun setKeepStreamed(value: Boolean) {
+        _keepStreamed.value = value
+        prefs.edit().putBoolean(KEY_KEEP_STREAMED, value).apply()
     }
 
     /** Skipping the silent stretches inside a song, as the player finds them. Off by default. */
@@ -272,6 +315,7 @@ class Preferences(context: Context) {
         const val KEY_ALBUM_VERSIONS = "album_versions"
         const val KEY_APPEARANCE = "appearance"
         const val KEY_PALETTE = "palette"
+        const val KEY_COVER_COLORS = "cover_colors"
         const val KEY_BLACK = "pure_black"
         const val KEY_QUALITY = "audio_quality"
         const val KEY_QUALITY_MOBILE = "audio_quality_mobile"
@@ -285,6 +329,10 @@ class Preferences(context: Context) {
         const val KEY_PENDING_DOWNLOADS = "pending_like_downloads"
         const val KEY_RESUME_ON_CONNECT = "resume_on_connect"
         const val KEY_SKIP_SILENCE = "skip_silence"
+        const val KEY_SPEED = "speed"
+        const val KEY_SEMITONES = "semitones"
+        const val KEY_KEEP_STREAMED = "keep_streamed"
+        const val NORMAL_SPEED = 1f
         const val KEY_LYRICS_LATIN = "lyrics_latin"
         const val KEY_LYRICS_LINE = "lyrics_line"
         const val KEY_LYRICS_AWAKE = "lyrics_awake"

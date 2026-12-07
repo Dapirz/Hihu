@@ -70,7 +70,8 @@ fun CollectionScreen(
     val songs by open.songs.collectAsStateWithLifecycle()
     val padding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
     val mix = remember(open.collection) { radio.isMix(open.collection) }
-    val radioLoading by radio.startingArtist.collectAsStateWithLifecycle()
+    val startingArtist by radio.startingArtist.collectAsStateWithLifecycle()
+    val radioLoading = startingArtist == open.collection.id
     val artistRadio = remember(open.collection) {
         { radio.startArtist(open.collection) }.takeIf { radio.hasArtistRadio(open.collection) }
     }

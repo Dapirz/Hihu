@@ -130,7 +130,10 @@ fun SongList(
         },
     )
     var chosen by rememberSaveable { mutableStateOf(listOf<String>()) }
-    val choosing = selectionBar != null && chosen.isNotEmpty()
+    // A chosen song can leave the list, removed from it through its menu; only those still in it count.
+    val present = remember(songs, chosen) { songs.filter { it.id in chosen } }
+    val choosing = selectionBar != null && present.isNotEmpty()
+    LaunchedEffect(present.isEmpty()) { if (present.isEmpty()) chosen = emptyList() }
     val toggle = { song: Song ->
         chosen = when (song.id in chosen) {
             true -> chosen - song.id
@@ -145,7 +148,7 @@ fun SongList(
     if (onMove != null) AutoScrollWhileDragging(reorder)
     LoadMoreNearEnd(list, more)
     Column(modifier.fillMaxSize()) {
-        if (choosing) selectionBar?.invoke(songs.filter { it.id in chosen }) { chosen = emptyList() }
+        if (choosing) selectionBar(present) { chosen = emptyList() }
         LazyColumn(Modifier.weight(1f), state = list, contentPadding = padding) {
             if (header != null) item(key = HEADER_KEY) { header() }
             itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->

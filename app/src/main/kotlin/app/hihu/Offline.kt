@@ -14,6 +14,13 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.NoOpCacheEvictor
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
+import androidx.media3.common.C
+import app.hihu.music.LiveStreams
+import java.util.concurrent.ConcurrentHashMap
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
@@ -45,10 +52,23 @@ class Offline(
     resolvers: List<StreamResolver>,
     /** Told the URI of each song as its download starts, so its loudness is known offline. */
     private val onDownload: (String) -> Unit = {},
+    /** Whether songs streamed lately are kept, read each time a song opens. */
+    private val keepStreamed: () -> Boolean = { false },
+    /** The quality the song with this URI streams in now, so a song kept in one is not played for another. */
+    private val quality: (uri: String) -> String = { "" },
 ) : DownloadEngine {
     private val schemes = resolvers.associateBy { it.scheme }
     private val database = StandaloneDatabaseProvider(context)
     private val cache = SimpleCache(File(context.filesDir, FOLDER), NoOpCacheEvictor(), database)
+
+    /**
+     * The songs streamed lately, kept up to [STREAMED_BYTES] with the least recently played let go
+     * first. Apart from the downloads, which are never let go on their own.
+     */
+    private val streamed = SimpleCache(File(context.filesDir, STREAMED_FOLDER), LeastRecentlyUsedCacheEvictor(STREAMED_BYTES), database)
+
+    /** The kept songs opened in this run. One kept in part from an earlier run is fetched again whole. */
+    private val openedThisRun: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** What the player streams from, in the streaming quality. */
     private val upstream: DataSource.Factory = upstream { resolver, uri -> resolver.resolve(uri) }
@@ -75,13 +95,126 @@ class Offline(
 
     /**
      * What the player reads through: a downloaded song from the cache, without resolving or any
-     * network; anything else from its source, streamed and not kept.
+     * network; a song streamed lately from where it was kept; anything else from its source.
      */
-    val playerSource: DataSource.Factory = CacheDataSource.Factory()
+    val playerSource: DataSource.Factory = DataSource.Factory { PlayerDataSource() }
+
+    /** Reads a song from [cache] when its download is whole. */
+    private val fromDownloads = CacheDataSource.Factory()
         .setCache(cache)
-        .setUpstreamDataSourceFactory(upstream)
+        .setUpstreamDataSourceFactory { KeepingDataSource() }
         .setCacheWriteDataSinkFactory(null)
         .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+    /**
+     * Picks per open where a song is read from. A download still under way is not read from
+     * [cache]: its first part is in the download quality and the rest would come from the stream,
+     * which need not line up byte for byte.
+     */
+    private inner class PlayerDataSource : DataSource {
+        private val downloaded = fromDownloads.createDataSource()
+        private val other = KeepingDataSource()
+        private var opened: DataSource? = null
+
+        override fun addTransferListener(transferListener: TransferListener) {
+            downloaded.addTransferListener(transferListener)
+            other.addTransferListener(transferListener)
+        }
+
+        override fun open(dataSpec: DataSpec): Long {
+            val source = when (isDownloaded(dataSpec.key ?: dataSpec.uri.toString())) {
+                true -> downloaded
+                false -> other
+            }
+            opened = source
+            return source.open(dataSpec)
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+            checkNotNull(opened).read(buffer, offset, length)
+
+        override fun getUri(): Uri? = opened?.uri
+
+        override fun getResponseHeaders(): Map<String, List<String>> = opened?.responseHeaders ?: emptyMap()
+
+        override fun close() {
+            val source = opened ?: return
+            opened = null
+            source.close()
+        }
+    }
+
+    /** Whether the song stored under [key] is in [cache] whole, read from the cache itself so it holds before the index is. */
+    private fun isDownloaded(key: String): Boolean {
+        val length = ContentMetadata.getContentLength(cache.getContentMetadata(key))
+        return length != C.LENGTH_UNSET.toLong() && cache.isCached(key, 0, length)
+    }
+
+    /**
+     * Streams a provider song through [streamed], so it is kept as it plays and read from there
+     * next time; anything else, a broadcast, or every song while keeping is off, goes straight
+     * to its source.
+     */
+    private inner class KeepingDataSource : DataSource {
+        private val plain = upstream.createDataSource()
+        private val keeping = CacheDataSource.Factory()
+            .setCache(streamed)
+            .setUpstreamDataSourceFactory(upstream)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            .createDataSource()
+        private var opened: DataSource? = null
+
+        override fun addTransferListener(transferListener: TransferListener) {
+            plain.addTransferListener(transferListener)
+            keeping.addTransferListener(transferListener)
+        }
+
+        override fun open(dataSpec: DataSpec): Long {
+            val key = keptKey(dataSpec)
+            val source = when (key) {
+                null -> plain
+                else -> keeping
+            }
+            opened = source
+            return source.open(key?.let { dataSpec.buildUpon().setKey(it).build() } ?: dataSpec)
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+            checkNotNull(opened).read(buffer, offset, length)
+
+        override fun getUri(): Uri? = opened?.uri
+
+        override fun getResponseHeaders(): Map<String, List<String>> = opened?.responseHeaders ?: emptyMap()
+
+        override fun close() {
+            val source = opened ?: return
+            opened = null
+            source.close()
+        }
+    }
+
+    /**
+     * The key [spec]'s song is kept under, which names its quality too, since a stream in one
+     * quality and one in another do not line up byte for byte; null when it is not to be kept.
+     * Read on the loading thread.
+     */
+    private fun keptKey(spec: DataSpec): String? {
+        if (!keepStreamed()) return null
+        val uri = spec.uri.toString()
+        if (spec.uri.scheme !in schemes || LiveStreams.isLive(uri)) return null
+        val key = "$uri@${quality(uri)}"
+        val length = ContentMetadata.getContentLength(streamed.getContentMetadata(key))
+        val whole = length != C.LENGTH_UNSET.toLong() && streamed.isCached(key, 0, length)
+        // A stream URL is fetched anew each run and may not be the very file kept last time.
+        if (!whole && openedThisRun.add(key)) streamed.removeResource(key)
+        return key
+    }
+
+    /** Lets go of every song kept from streaming. Blocks, so not on the main thread. */
+    fun forgetStreamed() {
+        streamed.keys.toList().forEach(streamed::removeResource)
+        openedThisRun.clear()
+    }
 
     val manager = DownloadManager(
         context,
@@ -236,6 +369,8 @@ class Offline(
     private companion object {
         const val TAG = "Hihu"
         const val FOLDER = "downloads"
+        const val STREAMED_FOLDER = "streamed"
+        const val STREAMED_BYTES = 200L * 1024 * 1024
         const val PARALLEL = 2
         const val TICK_MS = 1000L
         const val PERCENT_DONE = 100f

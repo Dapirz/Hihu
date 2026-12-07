@@ -73,10 +73,13 @@ import org.schabi.newpipe.extractor.Page as NewPipePage
  */
 class YouTubeMusic(
     locale: Locale = Locale.getDefault(),
-    /** Read every time a song is resolved, so a changed setting applies to the next song. */
-    private val quality: () -> AudioQuality = { AudioQuality.Normal },
+    /**
+     * The quality to play the song with this URI in, read every time a song is resolved, so a
+     * changed setting applies to the next song.
+     */
+    private val quality: (uri: String) -> AudioQuality = { AudioQuality.Normal },
     /** The quality a song is downloaded in, read as each download starts. */
-    private val downloadQuality: () -> AudioQuality = quality,
+    private val downloadQuality: () -> AudioQuality = { AudioQuality.Normal },
 ) : MusicSearch, MusicBrowse, MusicRadio, MusicCharts, MusicFeed, PlaylistLinks, LyricsProvider, MusicAccount, MusicVersions, SongLoudness, StreamResolver {
 
     private val service = ServiceList.YouTube
@@ -474,7 +477,7 @@ class YouTubeMusic(
      * Blocks on the network: called by the player's loading thread as a song opens, never from the
      * main thread or a coroutine on it.
      */
-    override fun resolve(uri: String): ResolvedStream = resolveIn(uri, quality())
+    override fun resolve(uri: String): ResolvedStream = resolveIn(uri, quality(LiveStreams.plain(uri)))
 
     override fun resolveForDownload(uri: String): ResolvedStream = resolveIn(uri, downloadQuality())
 

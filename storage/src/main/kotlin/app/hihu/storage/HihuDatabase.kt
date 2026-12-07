@@ -43,7 +43,7 @@ class HihuDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VER
 
     private companion object {
         const val NAME = "hihu.db"
-        const val VERSION = 8
+        const val VERSION = 10
 
         val SCHEMA = listOf(
             """
@@ -180,6 +180,28 @@ class HihuDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VER
                     song_id TEXT PRIMARY KEY,
                     position_ms INTEGER NOT NULL,
                     saved_at INTEGER NOT NULL
+                )
+                """,
+            ),
+            9 to listOf(
+                // Artists whose songs never come up in a radio, autoplay or on Home, by name as
+                // credited, matched in any case.
+                """
+                CREATE TABLE hidden_artists (
+                    name TEXT PRIMARY KEY COLLATE NOCASE,
+                    hidden_at INTEGER NOT NULL
+                )
+                """,
+            ),
+            10 to listOf(
+                // How long each song was heard on each day, the day counted from 1970-01-01 in the
+                // phone's time zone; kept for the listening statistics.
+                """
+                CREATE TABLE listening (
+                    day INTEGER NOT NULL,
+                    song_id TEXT NOT NULL REFERENCES songs(id),
+                    ms INTEGER NOT NULL,
+                    PRIMARY KEY (day, song_id)
                 )
                 """,
             ),

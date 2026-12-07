@@ -58,6 +58,7 @@ import app.hihu.state.Account
 import app.hihu.state.Downloads
 import app.hihu.state.Favorites
 import app.hihu.state.History
+import app.hihu.state.Listening
 import app.hihu.state.Library
 import app.hihu.state.NowPlaying
 import app.hihu.state.Playback
@@ -84,14 +85,15 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 
 /** The parts of the library, one chip each. */
-enum class LibrarySection { Account, Playlists, Favorites, Downloads, History, Device }
+enum class LibrarySection { Account, Playlists, Favorites, Downloads, History, Stats, Device }
 
 /**
  * The user's own music: playlists, hearted songs, what was played, and the files on the device.
  * A row of chips picks one, and it shows on a rounded sheet under the title. The search button
- * opens a field that narrows whichever part is shown; the text stays when the part changes.
+ * opens a field that narrows whichever list is shown; the text stays when the part changes.
  */
 @Composable
 fun LibraryScreen(
@@ -100,6 +102,7 @@ fun LibraryScreen(
     favorites: Favorites,
     downloads: Downloads,
     history: History,
+    listening: Listening,
     playback: Playback,
     now: NowPlaying,
     contentPadding: PaddingValues,
@@ -119,6 +122,7 @@ fun LibraryScreen(
     val padding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    val sections = rememberSaveableStateHolder()
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         ScreenTitle(
@@ -130,7 +134,8 @@ fun LibraryScreen(
                 false -> ({ searching = true })
             },
         )
-        if (searching) {
+        // The statistics are not narrowed by text, so the field hides there.
+        if (searching && section != LibrarySection.Stats) {
             FilterField(
                 text = query,
                 onTextChange = { query = it },
@@ -147,7 +152,8 @@ fun LibraryScreen(
             shape = RoundedCornerShape(topStart = m.radiusSheet, topEnd = m.radiusSheet),
             modifier = Modifier.fillMaxSize(),
         ) {
-            when (section) {
+            // Each part keeps what was picked in it, like the period or the scroll, while another is shown.
+            sections.SaveableStateProvider(section) { when (section) {
                 LibrarySection.Account -> AccountLibrary(account, query, padding, onOpenCollection, onSignIn)
                 LibrarySection.Playlists -> {
                     val all by playlists.all.collectAsStateWithLifecycle()
@@ -167,8 +173,9 @@ fun LibraryScreen(
                     val songs by history.recent.collectAsStateWithLifecycle()
                     SavedSongs(songs, query, stringResource(R.string.history_empty), playback, now, padding, onForget = history::forget)
                 }
+                LibrarySection.Stats -> StatsPane(listening, playback, padding)
                 LibrarySection.Device -> DeviceSongs(library, query, playback, now, padding, rememberSorting(preferences, SortedList.Device))
-            }
+            } }
         }
     }
 }
@@ -190,6 +197,7 @@ private fun SectionChips(selected: LibrarySection, onSelect: (LibrarySection) ->
                 LibrarySection.Favorites -> R.string.section_favorites
                 LibrarySection.Downloads -> R.string.section_downloads
                 LibrarySection.History -> R.string.section_history
+                LibrarySection.Stats -> R.string.section_stats
                 LibrarySection.Device -> R.string.section_device
             }
             FilterChip(

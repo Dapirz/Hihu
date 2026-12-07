@@ -44,7 +44,12 @@ import app.hihu.state.Downloads
 import app.hihu.state.DownloadStatus
 import app.hihu.state.HiddenSongs
 import app.hihu.state.BugReport
+import android.app.LocaleManager
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -111,6 +116,8 @@ fun SettingsScreen(
     val downloadLyrics by preferences.downloadLyrics.collectAsStateWithLifecycle()
     val palette by preferences.palette.collectAsStateWithLifecycle()
     val black by preferences.black.collectAsStateWithLifecycle()
+    val coverColors by preferences.coverColors.collectAsStateWithLifecycle()
+    val keepStreamed by preferences.keepStreamed.collectAsStateWithLifecycle()
     val normalize by preferences.normalize.collectAsStateWithLifecycle()
     val autoplay by preferences.autoplay.collectAsStateWithLifecycle()
     val albumVersions by preferences.albumVersions.collectAsStateWithLifecycle()
@@ -142,6 +149,7 @@ fun SettingsScreen(
                 AccountSection(account, onSignIn)
             }
             SettingsCard(R.string.settings_appearance) {
+                Language()
                 SubHeading(R.string.settings_theme)
                 Choices(
                     options = Appearance.entries,
@@ -159,6 +167,12 @@ fun SettingsScreen(
                 CardDivider()
                 SubHeading(R.string.settings_colors)
                 Swatches(selected = palette, onSelect = preferences::setPalette)
+                Toggle(
+                    title = R.string.cover_colors,
+                    detail = R.string.cover_colors_detail,
+                    checked = coverColors,
+                    onChange = preferences::setCoverColors,
+                )
                 Toggle(
                     title = R.string.theme_black,
                     detail = R.string.theme_black_detail,
@@ -232,6 +246,12 @@ fun SettingsScreen(
                     detail = R.string.resume_on_connect_detail,
                     checked = resumeOnConnect,
                     onChange = preferences::setResumeOnConnect,
+                )
+                Toggle(
+                    title = R.string.keep_streamed,
+                    detail = R.string.keep_streamed_detail,
+                    checked = keepStreamed,
+                    onChange = preferences::setKeepStreamed,
                 )
                 Toggle(
                     title = R.string.skip_silence,
@@ -369,6 +389,42 @@ private fun SendLog(bugReport: BugReport) {
     ) { Text(title) }
 }
 
+/**
+ * The language Hihu shows, which opens Android's own language page for the app. That page lists
+ * English and Indonesian from the app's locale config; it exists from Android 13 on, so older
+ * phones see no row and simply follow the phone's language.
+ */
+@Composable
+private fun Language() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val m = HihuTheme.metrics
+    val context = LocalContext.current
+    // Any language Hihu is not written in shows as English, the one it falls back to.
+    val shown = when (LocalConfiguration.current.locales[0].language) {
+        "in", "id" -> R.string.language_indonesian
+        else -> R.string.language_english
+    }
+    val chosen = context.getSystemService(LocaleManager::class.java).applicationLocales.isEmpty.not()
+    val detail = when (chosen) {
+        true -> stringResource(shown)
+        false -> stringResource(R.string.language_system, stringResource(shown))
+    }
+    val title = stringResource(R.string.language)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = title, role = Role.Button) {
+                val open = Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                context.startActivity(open)
+            }
+            .padding(horizontal = m.gapLg, vertical = m.gapSm),
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    CardDivider()
+}
+
 /** A smaller heading inside a card, for one part of it. */
 @Composable
 private fun SubHeading(title: Int) {
@@ -386,6 +442,7 @@ private fun SubHeading(title: Int) {
 private fun HiddenSection(hidden: HiddenSongs) {
     val m = HihuTheme.metrics
     val songs by hidden.songs.collectAsStateWithLifecycle()
+    val artists by hidden.artists.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
 
     SubHeading(R.string.hidden_songs)
@@ -394,9 +451,16 @@ private fun HiddenSection(hidden: HiddenSongs) {
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.padding(horizontal = m.gapLg),
     )
+    if (artists.isNotEmpty()) {
+        Text(
+            pluralStringResource(R.plurals.hidden_artists_count, artists.size, artists.size),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(horizontal = m.gapLg),
+        )
+    }
     TextButton(
         onClick = { open = true },
-        enabled = songs.isNotEmpty(),
+        enabled = songs.isNotEmpty() || artists.isNotEmpty(),
         modifier = Modifier.padding(horizontal = m.gapMd),
     ) { Text(stringResource(R.string.hidden_songs_show)) }
 
@@ -405,9 +469,23 @@ private fun HiddenSection(hidden: HiddenSongs) {
             onDismissRequest = { open = false },
             title = { Text(stringResource(R.string.hidden_songs)) },
             text = {
-                when (songs.isEmpty()) {
+                when (songs.isEmpty() && artists.isEmpty()) {
                     true -> Text(stringResource(R.string.hidden_songs_empty))
                     false -> LazyColumn(Modifier.heightIn(max = m.dialogListMax)) {
+                        // Artists first: each stands for all of their songs.
+                        items(artists, key = { "artist:$it" }) { name ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        stringResource(R.string.hidden_artist_all),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                TextButton(onClick = { hidden.showArtist(name) }) { Text(stringResource(R.string.unhide_song)) }
+                            }
+                        }
                         items(songs, key = { it.id }) { song ->
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.weight(1f)) {

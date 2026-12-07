@@ -76,9 +76,11 @@ import app.hihu.state.Preferences
 import app.hihu.state.Radio
 import app.hihu.state.Search
 import app.hihu.state.SongLyrics
+import app.hihu.state.StreamQuality
 import app.hihu.ui.HihuTheme
 import app.hihu.ui.Icons
 import app.hihu.views.shared.colors
+import app.hihu.views.shared.rememberCoverSeed
 import app.hihu.views.R
 import app.hihu.views.chrome.ImportDialog
 import app.hihu.views.chrome.LocalSongActions
@@ -106,6 +108,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import app.hihu.state.HiddenSongs
+import app.hihu.state.Listening
+import app.hihu.views.chrome.SongInfoSheet
 import app.hihu.state.BugReport
 import app.hihu.state.RecentSources
 import app.hihu.music.PlaylistLinks
@@ -123,6 +127,8 @@ class AppState(
     val playback: Playback,
     val radio: Radio,
     val lyrics: SongLyrics,
+    /** The quality each streamed song opens in, and the pick for the song playing. */
+    val streamQuality: StreamQuality,
     val explore: Explore,
     val home: Home,
     /** The albums and playlists played from lately, for Home. */
@@ -131,8 +137,12 @@ class AppState(
     val playlistImport: PlaylistImport,
     val downloads: Downloads,
     val hidden: HiddenSongs,
+    /** How long each song is heard, for the listening statistics. */
+    val listening: Listening,
     /** The log to attach to a bug report. */
     val bugReport: BugReport,
+    /** How many decibels a song is louder than usual, as kept on the device, or null when not known. */
+    val loudness: (uri: String) -> Float?,
     /** Song links to share, from the provider that has them. */
     val links: PlaylistLinks,
     val preferences: Preferences,
@@ -155,11 +165,19 @@ fun HihuRoot(app: AppState) {
     }
     val palette by app.preferences.palette.collectAsStateWithLifecycle()
     val black by app.preferences.black.collectAsStateWithLifecycle()
+    // Asked for in Settings, the whole app takes its colours from the song playing.
+    val coverColors by app.preferences.coverColors.collectAsStateWithLifecycle()
+    val artwork by remember(app.playback) { app.playback.state.map { it.song?.artworkUri }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(app.playback.state.value.song?.artworkUri)
+    val cover = rememberCoverSeed(artwork.takeIf { coverColors })
     // Songs waiting for a playlist: first the picker, then the name dialog for a new one.
     var picking by rememberSaveable(stateSaver = SongsSaver) { mutableStateOf<List<Song>?>(null) }
     var naming by rememberSaveable(stateSaver = SongsSaver) { mutableStateOf<List<Song>?>(null) }
-    // Songs waiting for a yes before they are hidden.
+    // Songs waiting for a yes before they are hidden, and an artist likewise.
     var hiding by rememberSaveable(stateSaver = SongsSaver) { mutableStateOf<List<Song>?>(null) }
+    var hidingArtist by rememberSaveable { mutableStateOf<String?>(null) }
+    // The song whose info sheet is open.
+    var info by remember { mutableStateOf<Song?>(null) }
     // The import dialog, open with the link it starts from; a link shared from another app opens it.
     var importing by rememberSaveable { mutableStateOf<String?>(null) }
     val shared by app.playlistImport.pending.collectAsStateWithLifecycle()
@@ -192,6 +210,8 @@ fun HihuRoot(app: AppState) {
             artists = app.artists,
             openArtist = { name -> openArtist(app, name) },
             hide = { hiding = it },
+            hideArtist = { hidingArtist = it },
+            showInfo = { info = it },
         )
     }
     val progress by app.downloads.progress.collectAsStateWithLifecycle()
@@ -215,7 +235,7 @@ fun HihuRoot(app: AppState) {
             false -> density
         }
         CompositionLocalProvider(LocalDensity provides shown) {
-            HihuTheme(dark = dark, colors = palette.colors, black = black, compact = compact) {
+            HihuTheme(dark = dark, colors = palette.colors, black = black, compact = compact, cover = cover) {
                 CompositionLocalProvider(LocalSongActions provides actions, LocalSongBadges provides badges) {
                     Screens(
                         app,
@@ -234,6 +254,20 @@ fun HihuRoot(app: AppState) {
                             },
                             onDismiss = { hiding = null },
                         )
+                    }
+                    hidingArtist?.let { name ->
+                        ConfirmDialog(
+                            message = stringResource(R.string.hide_artist_confirm, name),
+                            confirm = R.string.hide_artist_yes,
+                            onConfirm = {
+                                app.hidden.hideArtist(name)
+                                hidingArtist = null
+                            },
+                            onDismiss = { hidingArtist = null },
+                        )
+                    }
+                    info?.let { song ->
+                        SongInfoSheet(song, app.playback, app.preferences, app.loudness, onDismiss = { info = null })
                     }
                     importing?.let { link ->
                         ImportDialog(
@@ -305,7 +339,7 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                     CompositionLocalProvider(LocalCoverTransition provides cover) {
                         val live by app.playback.state.collectAsStateWithLifecycle()
                         saved.SaveableStateProvider("player") {
-                            PlayerScreen(live, app.playback, app.lyrics, app.preferences, onClose = { navigator.pop() }, onQueue = { navigator.push(Destination.Queue) })
+                            PlayerScreen(live, app.playback, app.lyrics, app.preferences, app.streamQuality, onClose = { navigator.pop() }, onQueue = { navigator.push(Destination.Queue) })
                         }
                     }
                 }
@@ -378,6 +412,7 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                                 favorites = app.favorites,
                                 downloads = app.downloads,
                                 history = app.history,
+                                listening = app.listening,
                                 playback = app.playback,
                                 now = now,
                                 contentPadding = padding,
@@ -425,14 +460,17 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
     }
 }
 
-/** Whether [destination] covers the whole screen, bottom bar and all. */
 /**
  * Opens the page of the artist [name] once it is found, over the tab the player or queue covers;
  * when no artist goes by that name, searches for artists by it instead.
  */
 private fun openArtist(app: AppState, name: String) {
     val navigator = app.navigator
-    val uncover = { while (isOverlay(navigator.stack.value.last()) && navigator.pop()) Unit }
+    val uncover = {
+        while (isOverlay(navigator.stack.value.last()) && navigator.pop()) {
+            // pop() in the condition does the work.
+        }
+    }
     // The answer is used only while the user is still where they asked; after going elsewhere it
     // would pull them away.
     val asked = navigator.stack.value
@@ -454,6 +492,7 @@ private fun openArtist(app: AppState, name: String) {
     )
 }
 
+/** Whether [destination] covers the whole screen, bottom bar and all. */
 private fun isOverlay(destination: Destination) = when (destination) {
     Destination.Player, Destination.Queue, Destination.Settings, Destination.SignIn -> true
     else -> false

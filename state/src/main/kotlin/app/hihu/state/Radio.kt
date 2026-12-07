@@ -29,7 +29,7 @@ class Radio(
     private val source: MusicRadio,
     private val playback: Playback,
     private val autoplay: StateFlow<Boolean>,
-    private val hidden: StateFlow<Set<String>>,
+    private val hidden: StateFlow<HiddenSongs.Rule>,
     private val scope: CoroutineScope,
 ) {
     private val _seed = MutableStateFlow<String?>(null)
@@ -84,7 +84,7 @@ class Radio(
     fun playMix(collection: Collection, all: List<Song>, start: Int, shuffle: Boolean) {
         // The song tapped plays even if hidden; the rest of the mix leaves hidden ones out.
         val tapped = all.getOrNull(start)
-        val songs = all.filter { it == tapped || it.id !in hidden.value }
+        val songs = all.filter { it == tapped || !hidden.value.hides(it) }
         if (songs.isEmpty()) return
         job?.cancel()
         fresh()
@@ -99,10 +99,10 @@ class Radio(
 
     fun hasArtistRadio(collection: Collection): Boolean = source.hasArtistRadio(collection)
 
-    private val _startingArtist = MutableStateFlow(false)
+    private val _startingArtist = MutableStateFlow<String?>(null)
 
-    /** True while an artist's radio is being fetched, before it starts playing. */
-    val startingArtist: StateFlow<Boolean> = _startingArtist.asStateFlow()
+    /** The id of the artist whose radio is being fetched, before it starts playing; null when none is. */
+    val startingArtist: StateFlow<String?> = _startingArtist.asStateFlow()
 
     /**
      * Plays the radio of artist [collection]: songs like theirs, kept topped up like any radio.
@@ -113,10 +113,10 @@ class Radio(
         artistJob?.cancel()
         // The radio playing now goes on untouched until the artist's first page is here.
         artistJob = scope.launch {
-            _startingArtist.value = true
+            _startingArtist.value = collection.id
             try {
                 val page = source.artistRadio(collection)
-                val songs = page.items.filter { it.id !in hidden.value }.distinctBy(Song::id)
+                val songs = page.items.filterNot(hidden.value::hides).distinctBy(Song::id)
                 if (songs.isEmpty()) return@launch
                 job?.cancel()
                 fresh()
@@ -129,7 +129,8 @@ class Radio(
             } catch (e: Exception) {
                 Log.w(TAG, "radio: cannot load the artist's radio", e)
             } finally {
-                _startingArtist.value = false
+                // A newer artist's radio may have started meanwhile; its spinner stays.
+                if (_startingArtist.value == collection.id) _startingArtist.value = null
             }
         }
     }
@@ -172,7 +173,7 @@ class Radio(
             val current = playback.queue.value
             val queued = current.mapTo(HashSet(), Song::id)
             val heard = current.mapTo(HashSet(), ::sameSong)
-            val fresh = page.items.filter { it.id !in hidden.value && queued.add(it.id) && heard.add(sameSong(it)) }
+            val fresh = page.items.filter { !hidden.value.hides(it) && queued.add(it.id) && heard.add(sameSong(it)) }
             if (fresh.isNotEmpty()) playback.enqueue(fresh, resume = true)
             // A few pages in a row with nothing new and the radio has run dry; it stops asking.
             emptyPages = if (fresh.isEmpty()) emptyPages + 1 else 0

@@ -55,6 +55,10 @@ class SongActions(
     val openArtist: (String) -> Unit,
     /** Asks before hiding songs, which also takes them out of the queue and, signed in, dislikes them. */
     val hide: (List<Song>) -> Unit,
+    /** Asks before hiding every song by the artist with this name. */
+    val hideArtist: (String) -> Unit,
+    /** Opens what is known about a song, in a sheet the root shell hosts. */
+    val showInfo: (Song) -> Unit,
 )
 
 val LocalSongActions = staticCompositionLocalOf<SongActions> { error("SongActions is not provided") }
@@ -87,7 +91,34 @@ fun ColumnScope.CommonSongItems(song: Song, dismiss: () -> Unit) {
     }
     ShareItem(song, dismiss)
     DownloadItems(song, dismiss)
+    InfoItem(song, dismiss)
     HideItem(song, dismiss)
+    HideArtistItems(song, dismiss)
+}
+
+/** "Song info": what is known about [song], in a sheet. */
+@Composable
+fun InfoItem(song: Song, dismiss: () -> Unit) {
+    val actions = LocalSongActions.current
+    MenuItem(R.string.info_title) {
+        dismiss()
+        actions.showInfo(song)
+    }
+}
+
+/** "Hide <artist>", one for each artist credited on [song], so none of their songs come up again. */
+@Composable
+fun HideArtistItems(song: Song, dismiss: () -> Unit) {
+    val actions = LocalSongActions.current
+    actions.artists.names(song).forEach { name ->
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.hide_artist, name)) },
+            onClick = {
+                dismiss()
+                actions.hideArtist(name)
+            },
+        )
+    }
 }
 
 /** "Go to <artist>", one for each artist credited on [song], opening their page. */

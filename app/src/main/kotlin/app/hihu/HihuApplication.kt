@@ -31,6 +31,7 @@ import app.hihu.state.Explore
 import app.hihu.state.Favorites
 import app.hihu.state.History
 import app.hihu.state.HiddenSongs
+import app.hihu.state.Listening
 import app.hihu.state.Home
 import app.hihu.state.Moods
 import app.hihu.state.Library
@@ -43,6 +44,7 @@ import app.hihu.state.SavedQueue
 import app.hihu.state.Search
 import app.hihu.state.SearchHistory
 import app.hihu.state.SongLyrics
+import app.hihu.state.StreamQuality
 import app.hihu.music.FirstLyrics
 import app.hihu.music.lrclib.Lrclib
 import app.hihu.state.Store
@@ -52,6 +54,7 @@ import app.hihu.state.AccountLikes
 import app.hihu.state.AccountStatus
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -82,14 +85,11 @@ class HihuApplication : Application() {
         val preferences = Preferences(this)
         // Mobile data and other metered networks use their own quality; read as each song opens.
         val connectivity = getSystemService(ConnectivityManager::class.java)
+        // A song can be played in another quality from the player, for that song only.
+        lateinit var streamQuality: StreamQuality
         val youtube = YouTubeMusic(
             locale = contentLocale(),
-            quality = {
-                when (connectivity.isActiveNetworkMetered) {
-                    true -> preferences.qualityMobile.value
-                    false -> preferences.quality.value
-                }
-            },
+            quality = { uri -> streamQuality.resolving(uri) },
             downloadQuality = { preferences.qualityDownload.value },
         )
         val store = Store(this)
@@ -105,7 +105,15 @@ class HihuApplication : Application() {
         normalizer = Normalizer(this, youtube, preferences.normalize, scope) { uri ->
             downloads.songs.value.any { it.uri == uri }
         }
-        offline = Offline(this, listOf(youtube), onDownload = normalizer::prefetch)
+        offline = Offline(
+            this,
+            listOf(youtube),
+            onDownload = normalizer::prefetch,
+            keepStreamed = { preferences.keepStreamed.value },
+            quality = { uri -> streamQuality.resolving(uri).name },
+        )
+        // Turned off, the songs kept from streaming are let go at once.
+        scope.launch(Dispatchers.IO) { preferences.keepStreamed.collect { if (!it) offline.forgetStreamed() } }
         downloads = Downloads(offline, store, scope)
         val playback = Playback(
             context = this,
@@ -117,9 +125,16 @@ class HihuApplication : Application() {
             albumVersions = preferences.albumVersions,
             downloaded = downloads::isDone,
         )
+        streamQuality = StreamQuality(playback, default = {
+            when (connectivity.isActiveNetworkMetered) {
+                true -> preferences.qualityMobile.value
+                false -> preferences.quality.value
+            }
+        }, scope)
         val playlists = Playlists(store, scope)
         // A hidden song leaves the queue now, and signed in it is disliked on the account too.
-        val hidden = HiddenSongs(store, scope) { song, gone ->
+        val artists = Artists(youtube, scope)
+        val hidden = HiddenSongs(store, scope, names = artists::names, onArtistHidden = { rule -> playback.dropUpcoming(rule::hides) }) { song, gone ->
             if (gone) playback.drop(song.id)
             likes.disliked(song, gone)
         }
@@ -150,24 +165,27 @@ class HihuApplication : Application() {
             navigator = Navigator(Destination.Home),
             library = Library(MediaStoreLibrary(this), scope),
             search = Search(youtube, youtube, scope, SearchHistory(store, scope)),
-            artists = Artists(youtube, scope),
+            artists = artists,
             collections = Collections(youtube, scope),
             playlists = playlists,
             favorites = favorites,
             history = history,
             playback = playback,
-            radio = Radio(youtube, playback, preferences.autoplay, hidden.ids, scope),
+            radio = Radio(youtube, playback, preferences.autoplay, hidden.rule, scope),
             // YouTube Music first: its timed lines follow the very recording that plays. LRCLIB
             // covers what it lacks, and the files on the phone, which YouTube Music does not know.
+            streamQuality = streamQuality,
             lyrics = SongLyrics(FirstLyrics(listOf(youtube, Lrclib(versionName()))), playback, store, scope),
             explore = Explore(youtube, youtube, scope),
-            home = Home(youtube, youtube, history, favorites, hidden.ids, scope),
+            home = Home(youtube, youtube, history, favorites, hidden.rule, scope),
             recentSources = RecentSources(store, playlists, scope),
             moods = Moods(youtube, scope),
             playlistImport = PlaylistImport(youtube, listOf(SpotifyPlaylists(versionName())), youtube, playlists, scope),
             downloads = downloads,
             hidden = hidden,
+            listening = Listening(store, playback, scope),
             bugReport = BugReport(versionName(), scope),
+            loudness = normalizer::loudnessDb,
             links = youtube,
             preferences = preferences,
             account = account,

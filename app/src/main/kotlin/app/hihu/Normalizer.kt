@@ -65,6 +65,12 @@ class Normalizer(
         player = null
     }
 
+    /**
+     * How many decibels [uri] is louder than the provider's target, as kept on the device, or
+     * null when it is not known yet.
+     */
+    fun loudnessDb(uri: String): Float? = known.takeIf { it.contains(uri) }?.getFloat(uri, 0f)
+
     /** Asks for [uri]'s loudness ahead of time, as for a song being downloaded, unless it is known. */
     fun prefetch(uri: String) {
         if (known.contains(uri)) return

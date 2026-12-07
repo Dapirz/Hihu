@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Color
 import app.hihu.ui.CoverColors
 import app.hihu.ui.HihuTheme
 import app.hihu.ui.Icons
@@ -98,6 +99,19 @@ fun rememberCoverColors(uri: String?): CoverColors {
     val target = remember(argb) { argb?.let(CoverColors::from) ?: CoverColors.Neutral }
     val tint by animateColorAsState(target.tint, label = "cover tint")
     return target.copy(tint = tint)
+}
+
+/**
+ * The colour of the cover at [uri], to grow the app's theme from, or null with no cover. While
+ * the next cover loads the last colour stays, so the theme does not flash back in between songs.
+ */
+@Composable
+fun rememberCoverSeed(uri: String?): Color? {
+    val context = LocalContext.current
+    val argb by produceState(initialValue = uri?.let(Covers::cachedColor), uri) {
+        value = uri?.let { Covers.color(context, it) }
+    }
+    return argb?.let(::Color)
 }
 
 /**
