@@ -3,13 +3,13 @@
 A light music player for Android, for YouTube Music and the music files on your phone.
 
 Built with Kotlin, Jetpack Compose and Media3. Material 3 colours follow your wallpaper.
-Decoding is handed to the audio DSP when the phone supports it, so playback with the screen
-off costs less battery.
+Decoding is handed to the audio DSP when the phone supports it (except while the equalizer is
+on), so playback with the screen off costs less battery.
 
 <p>
   <img src="docs/screenshots/home.png" width="19%" alt="Home">
   <img src="docs/screenshots/player.png" width="19%" alt="Player">
-  <img src="docs/screenshots/lyrics.png" width="19%" alt="Synced lyrics">
+  <img src="docs/screenshots/artist.png" width="19%" alt="Artist">
   <img src="docs/screenshots/queue.png" width="19%" alt="Queue">
   <img src="docs/screenshots/explore.png" width="19%" alt="Explore">
 </p>
@@ -20,7 +20,8 @@ Early. What works today:
 
 - search YouTube Music for songs, videos, albums or artists, with suggestions as you type and
   more results as you scroll
-- open an album or an artist and play or shuffle its songs, or start an artist's radio
+- open an album or an artist and play or shuffle its songs, or start an artist's radio; album,
+  artist and playlist pages show their cover across the top
 - music videos play as audio only, so they cost no more data or battery than a song; in a
   playlist, a radio or the queue a music video plays as its album version, and the player
   switches between the song and the video
@@ -31,7 +32,8 @@ Early. What works today:
   player shows the cover across the whole width, fading into the controls. Swipe either to
   change songs, pull the player down to close it, and turn the phone on its side for the cover
   beside the controls; a title too long for the mini player runs across it while the song plays.
-  The tabs sit on a floating bar
+  The mini player and the tabs sit together in one floating box, and the queue takes the
+  colour of the song playing
 - a sleep timer that pauses the music after 15 to 60 minutes or at the end of the song, and the
   phone's own equalizer with its presets and a slider per band
 - a stream that drops is tried again by itself, and waits for the network when the phone is
@@ -43,8 +45,8 @@ Early. What works today:
   there after the app is closed; save the queue as a playlist, or clear what was played or what
   is coming up. A song added that is already queued moves rather than coming twice, and a song
   can be taken out of the history
-- a "Play something new" button on Home plays songs new to you in a random order, from the radios of a few
-  songs you hearted or played, leaving out what you already know
+- a "Play something new" button under Home's greeting plays songs new to you in a random order,
+  from the radios of a few songs you hearted or played, leaving out what you already know
 - hide a song you don't want to hear, or every song by an artist: they leave the queue and stay
   out of radios and Home
 - song info from a song's menu: where it plays from, its format, and how much volume
@@ -65,7 +67,7 @@ Early. What works today:
   favourites, similar to the artist you play most, new releases from the artists you play) and YouTube Music's home shelves, no account needed
 - an Explore tab like YouTube Music's: moods and genres, new albums and music videos, and
   what is trending in your country, from YouTube Music's charts. The moods also sit as chips
-  on Home and under your past searches
+  on Home, and above your past searches in Search
 - download songs from YouTube Music and play them with no connection, in a quality of their
   own; optionally, every song you heart is downloaded, over Wi-Fi only or on mobile data too.
   Downloads stay inside Hihu and are listed in the library and in settings. A downloaded song
@@ -100,8 +102,6 @@ Early. What works today:
 - optionally, sign in to YouTube Music: your account's playlists, albums and artists in the
   library, Home and Explore as your account sees them, and hearts that are also liked on your
   account (likes made elsewhere stay out of Hihu's favourites)
-
-Planned: equalizer.
 
 ## Privacy
 
