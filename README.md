@@ -32,11 +32,14 @@ Early. What works today:
 - mini player and full-screen player tinted by the cover, with seek, shuffle and repeat; the
   player shows the cover across the whole width, fading into the controls. Swipe either to
   change songs, pull the player down to close it, and turn the phone on its side for the cover
-  beside the controls; a title too long for the mini player runs across it while the song plays.
+  beside the controls; a title too long for the mini player runs across it twice as the song plays.
   The mini player and the tabs sit together in one floating box, and the queue takes the
   colour of the song playing
-- a sleep timer that pauses the music after 15 to 60 minutes or at the end of the song, and the
-  phone's own equalizer with its presets and a slider per band
+- a sleep timer that pauses the music after 15 to 60 minutes, any length up to three hours, or
+  at the end of the song, fading it out first, and the phone's own equalizer with its presets
+  and a slider per band
+- crossfade, off unless turned on: each song fades into the next over 3 to 12 seconds as it
+  ends, while a skip still changes songs at once
 - a stream that drops is tried again by itself, and waits for the network when the phone is
   offline
 - a library of collections: favourites, downloads, the songs kept from streaming (they play
@@ -71,6 +74,7 @@ Early. What works today:
   on Home, and above your past searches in Search
 - download songs from YouTube Music and play them with no connection, in a quality of their
   own; optionally, every song you heart is downloaded, over Wi-Fi only or on mobile data too.
+  A whole album, an artist's songs or a playlist downloads from its page's menu.
   Downloads stay inside Hihu and are listed in the library and in settings. A downloaded song
   keeps its cover and lyrics for offline too, each switchable in settings, and a playlist can be
   kept downloaded, so songs added to it later download on Wi-Fi as well
