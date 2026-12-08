@@ -47,6 +47,53 @@ class Normalizer(
     private var player: Player? = null
     private var watching: Job? = null
 
+    // The volume for the song playing from its loudness alone, before any fade.
+    private var lastGain = FULL
+
+    // How far each fade has turned the music down, by Fade.ordinal: 1 is not at all.
+    private val fades = FloatArray(Fade.entries.size) { FULL }
+
+    /**
+     * Scales the volume by [value], from 0 up to 1 (as it is), for one [kind] of fade, on top of
+     * the song's own volume and the other fades, so they never undo each other. Call it on the
+     * player's thread.
+     */
+    fun setFade(kind: Fade, value: Float) {
+        fades[kind.ordinal] = value.coerceIn(0f, FULL)
+        player?.volume = volume
+    }
+
+    /**
+     * Brings every fade back to 1, for a player service starting afresh: one that ended part way
+     * through a fade leaves it here, since this outlives the service. Not on a crossfade's handover,
+     * where the fades running carry on.
+     */
+    fun resetFades() {
+        fades.fill(FULL)
+        player?.volume = volume
+    }
+
+    /** How far [kind] has turned the music down now, 1 being not at all. */
+    fun fade(kind: Fade): Float = fades[kind.ordinal]
+
+    /** The volume for the song playing from its loudness alone, before any fade. */
+    val gain: Float get() = lastGain
+
+    /** The volume the player plays at now, with its fades. */
+    val volume: Float get() = fades.fold(lastGain) { volume, fade -> volume * fade }
+
+    /** What turns the music down for a while on top of a song's own volume. */
+    enum class Fade {
+        /** The sleep timer, before it pauses. */
+        Sleep,
+
+        /** A crossfade, bringing the next song in. */
+        Crossfade,
+
+        /** A pause or a play, so the music does not stop or start all at once. */
+        Pause,
+    }
+
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refresh()
 
@@ -130,8 +177,9 @@ class Normalizer(
         val player = player ?: return
         val current = uriOf(player.currentMediaItem)
         val gain = gain(current)
-        if (gain != player.volume) Log.i(TAG, "volume: player volume ${"%.2f".format(gain)} for the song playing")
-        player.volume = gain
+        if (gain != lastGain) Log.i(TAG, "volume: player volume ${"%.2f".format(gain)} for the song playing")
+        lastGain = gain
+        player.volume = volume
         // Off, the figures would go unused; asking for them costs data. A download still asks.
         if (!enabled.value) return
         current?.let(::prefetch)
@@ -149,7 +197,7 @@ class Normalizer(
         // A broadcast has no figure and is not normalized; it plays at full, as Song info says.
         if (LiveStreams.isLive(uri)) return FULL
         if (uri in noFigure || failedAt.containsKey(uri)) return FULL
-        if (!known.contains(uri)) return player?.volume ?: FULL
+        if (!known.contains(uri)) return lastGain
         val db = known.getFloat(uri, 0f)
         if (db <= 0f) return FULL
         return 10.0.pow(-db / DB_PER_TENFOLD).toFloat().coerceIn(MIN_GAIN, FULL)

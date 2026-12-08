@@ -153,6 +153,9 @@ class Playback(
         }
     }
 
+    /** Where the long track [id] was left, to pick it up there, or null when it starts from the top. */
+    fun resumePosition(id: String): Long? = resumeAt[id]
+
     /**
      * Keeps where the track [id] was left at [positionMs], if it is longer than [LONG_TRACK_MS]
      * and was left past its start and before its end; at its end it is forgotten instead.

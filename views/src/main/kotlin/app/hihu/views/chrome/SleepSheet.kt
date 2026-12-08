@@ -6,7 +6,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import kotlin.math.roundToInt
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -29,8 +38,9 @@ import app.hihu.views.R
 import kotlinx.coroutines.delay
 
 /**
- * Picks when the music pauses: after a number of minutes, or at the end of the song. While a
- * timer runs, it shows the time left and a button to turn it off.
+ * Picks when the music pauses: after a number of minutes, one of a few or any length set on a
+ * slider, or at the end of the song. While a timer runs, it shows the time left and a button to
+ * turn it off.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,6 +48,8 @@ fun SleepSheet(timer: SleepTimer, onDismiss: () -> Unit) {
     val m = HihuTheme.metrics
     val endsAt by timer.endsAt.collectAsStateWithLifecycle()
     val atEnd by timer.atEndOfSong.collectAsStateWithLifecycle()
+    var custom by rememberSaveable { mutableStateOf(false) }
+    var customMinutes by rememberSaveable { mutableFloatStateOf(CUSTOM_DEFAULT.toFloat()) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(start = m.gapXl, end = m.gapXl, bottom = m.gapXl)) {
             Text(stringResource(R.string.sleep_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -71,6 +83,38 @@ fun SleepSheet(timer: SleepTimer, onDismiss: () -> Unit) {
                     },
                     label = { Text(stringResource(R.string.sleep_at_end)) },
                 )
+                FilterChip(
+                    selected = custom,
+                    onClick = { custom = !custom },
+                    label = { Text(stringResource(R.string.sleep_custom)) },
+                )
+            }
+            if (custom) {
+                val minutes = customMinutes.roundToInt()
+                val length = pluralStringResource(R.plurals.sleep_minutes, minutes, minutes)
+                val lengthLabel = stringResource(R.string.sleep_custom_length)
+                Text(
+                    length,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = m.gapLg),
+                )
+                Slider(
+                    value = customMinutes,
+                    onValueChange = { customMinutes = it },
+                    valueRange = CUSTOM_MIN.toFloat()..CUSTOM_MAX.toFloat(),
+                    steps = (CUSTOM_MAX - CUSTOM_MIN) / CUSTOM_STEP - 1,
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        contentDescription = lengthLabel
+                        stateDescription = length
+                    },
+                )
+                Button(
+                    onClick = {
+                        timer.start(minutes)
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.sleep_start)) }
             }
             if (atEnd || endsAt != null) {
                 OutlinedButton(
@@ -96,8 +140,18 @@ private fun timeLeft(endsAt: Long): String {
         }
     }
     val seconds = ((endsAt - now).coerceAtLeast(0L) + SECOND_MS - 1) / SECOND_MS
-    return "%d:%02d".format(seconds / 60, seconds % 60)
+    return when (seconds >= HOUR_S) {
+        true -> "%d:%02d:%02d".format(seconds / HOUR_S, seconds % HOUR_S / 60, seconds % 60)
+        false -> "%d:%02d".format(seconds / 60, seconds % 60)
+    }
 }
 
 private val SLEEP_MINUTES = listOf(15, 30, 45, 60)
 private const val SECOND_MS = 1000L
+private const val HOUR_S = 3600L
+
+// The slider's range for a timer of any length, in minutes, and where it starts.
+private const val CUSTOM_MIN = 5
+private const val CUSTOM_MAX = 180
+private const val CUSTOM_STEP = 5
+private const val CUSTOM_DEFAULT = 90

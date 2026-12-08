@@ -131,6 +131,18 @@ class Preferences(context: Context) {
         prefs.edit().putBoolean(KEY_SKIP_SILENCE, value).apply()
     }
 
+    /**
+     * How many seconds one song fades into the next as it ends, one of [CROSSFADE_CHOICES];
+     * 0, the default, is off. The player reads it as it plays.
+     */
+    private val _crossfadeSeconds = MutableStateFlow(prefs.getInt(KEY_CROSSFADE, 0))
+    val crossfadeSeconds: StateFlow<Int> = _crossfadeSeconds.asStateFlow()
+
+    fun setCrossfadeSeconds(value: Int) {
+        _crossfadeSeconds.value = value
+        prefs.edit().putInt(KEY_CROSSFADE, value).apply()
+    }
+
     /** Showing each lyric line in another script again in Latin letters, under the line. */
     private val _lyricsLatin = MutableStateFlow(prefs.getBoolean(KEY_LYRICS_LATIN, false))
     val lyricsLatin: StateFlow<Boolean> = _lyricsLatin.asStateFlow()
@@ -347,6 +359,7 @@ class Preferences(context: Context) {
         const val KEY_PENDING_DOWNLOADS = "pending_like_downloads"
         const val KEY_RESUME_ON_CONNECT = "resume_on_connect"
         const val KEY_SKIP_SILENCE = "skip_silence"
+        const val KEY_CROSSFADE = "crossfade_seconds"
         const val KEY_SPEED = "speed"
         const val KEY_SEMITONES = "semitones"
         const val KEY_KEEP_STREAMED = "keep_streamed"
@@ -369,6 +382,9 @@ enum class LibrarySort { Added, Title, Artist, Count }
 
 /** The sizes lyrics can be drawn at, as a share of the normal size. */
 val LYRICS_SIZES = listOf(0.9f, 1f, 1.2f, 1.4f)
+
+/** The crossfade lengths offered, in seconds; 0 is off. */
+val CROSSFADE_CHOICES = listOf(0, 3, 6, 9, 12)
 
 /** The equalizer's preset when the user set the bands by hand. */
 const val CUSTOM_PRESET = -1

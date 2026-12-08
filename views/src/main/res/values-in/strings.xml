@@ -349,8 +349,16 @@
     <string name="sleep_at_end">Akhir lagu</string>
     <string name="sleep_at_end_on">Berhenti di akhir lagu ini</string>
     <string name="sleep_cancel">Matikan timer</string>
+    <string name="sleep_custom">Atur sendiri</string>
+    <string name="sleep_custom_length">Durasi timer</string>
+    <string name="sleep_start">Mulai timer</string>
     <plurals name="sleep_minutes">
         <item quantity="other">%d menit</item>
+    </plurals>
+    <string name="crossfade">Crossfade</string>
+    <string name="crossfade_detail">Lagu memudar ke lagu berikutnya saat berakhir</string>
+    <plurals name="crossfade_seconds">
+        <item quantity="other">%d detik</item>
     </plurals>
     <string name="equalizer_title">Equalizer</string>
     <string name="equalizer_custom">Kustom</string>

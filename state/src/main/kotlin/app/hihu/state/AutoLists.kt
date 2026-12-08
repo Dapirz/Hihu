@@ -70,24 +70,32 @@ class AutoLists(
         topJob?.cancel()
         topJob = scope.launch {
             val from = LocalDate.now().toEpochDay() - TOP_DAYS + 1
-            val songs = store.run { db ->
-                db.rawQuery(
-                    """
-                    SELECT $SONG_COLUMNS FROM songs s
-                    JOIN (SELECT song_id, SUM(ms) AS total FROM listening WHERE day >= ? GROUP BY song_id) l ON l.song_id = s.id
-                    ORDER BY l.total DESC LIMIT ${TOP + TOP_SPARE}
-                    """,
-                    arrayOf(from.toString()),
-                ).all { it.readSong() }
+            // Read a page at a time until 50 are left once hidden songs are taken out, or none are left.
+            val kept = ArrayList<Song>(TOP)
+            var offset = 0
+            while (kept.size < TOP) {
+                val page = store.run { db ->
+                    db.rawQuery(
+                        """
+                        SELECT $SONG_COLUMNS FROM songs s
+                        JOIN (SELECT song_id, SUM(ms) AS total FROM listening WHERE day >= ? GROUP BY song_id) l ON l.song_id = s.id
+                        ORDER BY l.total DESC, s.id LIMIT ${TOP + TOP_SPARE} OFFSET $offset
+                        """,
+                        arrayOf(from.toString()),
+                    ).all { it.readSong() }
+                }
+                kept += page.filterNot(hidden.value::hides).take(TOP - kept.size)
+                if (page.size < TOP + TOP_SPARE) break
+                offset += page.size
             }
-            _top.value = songs.filterNot(hidden.value::hides).take(TOP)
+            _top.value = kept
         }
     }
 
     private companion object {
         const val TOP = 50
         const val TOP_DAYS = 90L
-        /** A few more read than shown, so hidden songs left out still leave a full list. */
+        /** A few more read per page than shown, so most of the time one page is enough. */
         const val TOP_SPARE = 20
         /** SQLite's limit on arguments to one query is 999 on older phones. */
         const val QUERY_ARGS = 500

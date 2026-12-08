@@ -367,9 +367,18 @@
     <string name="sleep_at_end">End of song</string>
     <string name="sleep_at_end_on">Pauses at the end of this song</string>
     <string name="sleep_cancel">Turn off timer</string>
+    <string name="sleep_custom">Custom</string>
+    <string name="sleep_custom_length">Timer length</string>
+    <string name="sleep_start">Start timer</string>
     <plurals name="sleep_minutes">
         <item quantity="one">%d minute</item>
         <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="crossfade">Crossfade</string>
+    <string name="crossfade_detail">Each song fades into the next as it ends</string>
+    <plurals name="crossfade_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
     </plurals>
     <string name="equalizer_title">Equalizer</string>
     <string name="equalizer_custom">Custom</string>

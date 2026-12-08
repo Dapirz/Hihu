@@ -1,5 +1,7 @@
 package app.hihu
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 import android.app.PendingIntent
 import android.media.audiofx.Equalizer
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +35,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.CommandButton
 import androidx.media3.session.SessionCommand
@@ -57,18 +60,34 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private val normalizer get() = (application as HihuApplication).normalizer
 
+    private val attributes: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        .build()
+
+    // Downloaded songs come from the cache with no network; the rest stream.
+    private val sources by lazy { DefaultMediaSourceFactory((application as HihuApplication).offline.playerSource) }
+
+    /** The player the session holds: the song shown everywhere, and the one controllers drive. */
+    private lateinit var active: ExoPlayer
+
+    /** The other player, which takes the next song over in a crossfade; only while crossfade is on. */
+    private var standby: ExoPlayer? = null
+
+    /** Both players as they are now, for what every player must follow. */
+    private fun players(): List<ExoPlayer> = listOfNotNull(active, standby)
+
+    /**
+     * Builds a player as Hihu plays music. Only the [main] one holds the audio focus and pauses
+     * for unplugging; the other gets both when it takes over. Listeners that follow the song
+     * shown are added to each, and pass events on only while it is [active].
+     */
     @OptIn(UnstableApi::class)
-    override fun onCreate() {
-        super.onCreate()
-        val attributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .build()
+    private fun buildPlayer(main: Boolean): ExoPlayer {
         val player = ExoPlayer.Builder(this)
-            // Downloaded songs come from the cache with no network; the rest stream.
-            .setMediaSourceFactory(DefaultMediaSourceFactory((application as HihuApplication).offline.playerSource))
-            .setAudioAttributes(attributes, true)
-            .setHandleAudioBecomingNoisy(true)
+            .setMediaSourceFactory(sources)
+            .setAudioAttributes(attributes, main)
+            .setHandleAudioBecomingNoisy(main)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         // Hand decoding to the audio DSP when the device supports it, so the CPU can sleep while
@@ -85,17 +104,57 @@ class PlaybackService : MediaSessionService() {
                     .build(),
             )
             .build()
+        // A streamed song also holds a Wi-Fi lock, so Wi-Fi does not doze off under it with the
+        // screen off; a downloaded or local song needs no network and leaves Wi-Fi alone.
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val streams = mediaItem != null && (application as HihuApplication).offline.streams(mediaItem)
+                player.setWakeMode(
+                    when (streams) {
+                        true -> C.WAKE_MODE_NETWORK
+                        false -> C.WAKE_MODE_LOCAL
+                    },
+                )
+            }
+        })
+        following.forEach { player.addListener(ActiveOnly(player, it)) }
+        return player
+    }
 
+    /** Passes [inner]'s events on only while [player] is the one the session holds. */
+    private inner class ActiveOnly(private val player: Player, private val inner: Player.Listener) : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (player === active) inner.onPlayWhenReadyChanged(playWhenReady, reason)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (player === active) inner.onMediaItemTransition(mediaItem, reason)
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            if (player === active) inner.onPlayerError(error)
+        }
+
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            if (player === active) inner.onAudioSessionIdChanged(audioSessionId)
+        }
+    }
+
+    /** The listeners that follow the song shown, on whichever player is [active]. */
+    private val following = mutableListOf<Player.Listener>()
+
+    @OptIn(UnstableApi::class)
+    override fun onCreate() {
+        super.onCreate()
         val open = PendingIntent.getActivity(
             this,
             0,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        normalizer.attach(player)
         // Playing started from the notification, a headset or Bluetooth while the app was closed:
         // state.Playback binds again, so the radio and the history follow it.
-        player.addListener(object : Player.Listener {
+        following += object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) (application as HihuApplication).state.playback.connect()
                 // Played again, by anyone: a pause for zero volume is over.
@@ -110,24 +169,35 @@ class PlaybackService : MediaSessionService() {
                     false -> null
                 }
             }
-
-            // A streamed song also holds a Wi-Fi lock, so Wi-Fi does not doze off under it with the
-            // screen off; a downloaded or local song needs no network and leaves Wi-Fi alone.
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                val streams = mediaItem != null && (application as HihuApplication).offline.streams(mediaItem)
-                player.setWakeMode(
-                    when (streams) {
-                        true -> C.WAKE_MODE_NETWORK
-                        false -> C.WAKE_MODE_LOCAL
-                    },
-                )
-            }
-        })
-        player.addListener(retrying)
+        }
+        following += retrying
         val app = application as HihuApplication
+        following += object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                    app.state.sleepTimer.ended()
+                }
+            }
+        }
+        following += object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = showHeart()
+        }
+        following += object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                // Both players share one sound session, so the equalizer on it holds for both.
+                standby?.setAudioSessionId(audioSessionId)
+                audioSession.value = audioSessionId
+            }
+        }
+        val player = buildPlayer(main = true)
+        active = player
+        audioSession.value = player.audioSessionId
+        // A service before this one may have ended part way through a fade.
+        normalizer.resetFades()
+        normalizer.attach(player)
         // Followed for as long as the service runs; the player reads it as it plays.
         skipping = app.scope.launch {
-            app.state.preferences.skipSilence.collect { player.skipSilenceEnabled = it }
+            app.state.preferences.skipSilence.collect { on -> players().forEach { it.skipSilenceEnabled = on } }
         }
         tuning = app.scope.launch {
             // A broadcast plays as it happens, at its own pace; the setting holds for the next song.
@@ -136,8 +206,9 @@ class PlaybackService : MediaSessionService() {
                 app.state.preferences.semitones,
                 app.state.playback.state.map { it.live }.distinctUntilChanged(),
                 app.state.preferences.equalizerOn,
+                app.state.preferences.crossfadeSeconds.map { it > 0 }.distinctUntilChanged(),
                 ::Tuning,
-            ).collect { (wantedSpeed, wantedSemitones, live, equalized) ->
+            ).collect { (wantedSpeed, wantedSemitones, live, equalized, crossfading) ->
                 val speed = when (live) {
                     true -> 1f
                     false -> wantedSpeed
@@ -149,32 +220,34 @@ class PlaybackService : MediaSessionService() {
                 val pitch = 2.0.pow(semitones / SEMITONES_PER_OCTAVE).toFloat()
                 // The audio DSP plays at the recorded speed and pitch only, so a changed one plays on
                 // the CPU: offload goes off before the change reaches the sink, and on again after.
-                // Nor does it run the equalizer, which needs the music decoded on the CPU.
-                val offload = speed == 1f && semitones == 0 && !equalized
-                if (!offload) setOffload(player, false)
-                player.playbackParameters = PlaybackParameters(speed, pitch)
-                if (offload) setOffload(player, true)
-            }
-        }
-        followEqualizer(player)
-        // The sleep timer's "end of the song": the player stops there by itself, then the timer is spent.
-        sleeping = app.scope.launch {
-            app.state.sleepTimer.atEndOfSong.collect { player.pauseAtEndOfMediaItems = it }
-        }
-        player.addListener(object : Player.Listener {
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
-                    app.state.sleepTimer.ended()
+                // Nor does it run the equalizer, which needs the music decoded on the CPU, nor mix
+                // two songs for a crossfade.
+                val offload = speed == 1f && semitones == 0 && !equalized && !crossfading
+                players().forEach { player ->
+                    if (!offload) setOffload(player, false)
+                    player.playbackParameters = PlaybackParameters(speed, pitch)
+                    if (offload) setOffload(player, true)
                 }
             }
-        })
+        }
+        followEqualizer()
+        // The sleep timer's "end of the song": the player stops there by itself, then the timer is spent.
+        sleeping = app.scope.launch {
+            app.state.sleepTimer.atEndOfSong.collect { active.pauseAtEndOfMediaItems = it }
+        }
+        fading = app.scope.launch { fadeForSleep() }
+        val crossfade = Crossfade(
+            players = decks,
+            normalizer = normalizer,
+            seconds = app.state.preferences.crossfadeSeconds,
+            sleepTimer = app.state.sleepTimer,
+            resumeAt = app.state.playback::resumePosition,
+        )
+        crossfading = app.scope.launch { crossfade.run() }
         // The heart shows filled for a song in Favorites, and follows it changing anywhere.
         hearts = app.scope.launch { app.state.favorites.ids.collect { showHeart() } }
-        player.addListener(object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = showHeart()
-        })
         connectivity.registerDefaultNetworkCallback(network)
-        session = MediaSession.Builder(this, player)
+        session = MediaSession.Builder(this, Softened(player))
             .setSessionActivity(open)
             .setCallback(Callback(application as HihuApplication))
             .build()
@@ -184,32 +257,186 @@ class PlaybackService : MediaSessionService() {
     }
 
     private var skipping: Job? = null
+
+    /** What a crossfade needs of the service: the player playing, the other one, and handing over. */
+    private val decks = object : Crossfade.Players {
+        override val active: ExoPlayer get() = this@PlaybackService.active
+
+        @OptIn(UnstableApi::class)
+        override fun standby(): ExoPlayer = standby ?: buildPlayer(main = false).also { player ->
+            // One sound session for both, so the equalizer on it holds whichever plays.
+            player.setAudioSessionId(active.audioSessionId)
+            player.playbackParameters = active.playbackParameters
+            player.skipSilenceEnabled = active.skipSilenceEnabled
+            player.trackSelectionParameters = active.trackSelectionParameters
+            standby = player
+        }
+
+        override fun releaseStandby() {
+            standby?.release()
+            standby = null
+        }
+
+        @OptIn(UnstableApi::class)
+        override fun takeOver(next: ExoPlayer) {
+            val old = active
+            if (next === old || next !== standby) return
+            // The focus moves before the new one plays, or the old one would take its loss as a call.
+            old.setAudioAttributes(attributes, false)
+            old.setHandleAudioBecomingNoisy(false)
+            old.pauseAtEndOfMediaItems = false
+            next.setAudioAttributes(attributes, true)
+            next.setHandleAudioBecomingNoisy(true)
+            next.pauseAtEndOfMediaItems = (application as HihuApplication).state.sleepTimer.atEndOfSong.value
+            normalizer.detach()
+            this@PlaybackService.active = next
+            standby = old
+            normalizer.attach(next)
+            session?.setPlayer(Softened(next))
+            showHeart()
+        }
+    }
+
+    /**
+     * The player as the session hands it to controllers: the app, the notification, a headset or a
+     * watch. Their pause turns the music down over [PAUSE_FADE_MS] before it stops, and their play
+     * brings it up as long, so neither cuts in. A pause the player makes itself (unplugging, a call)
+     * stays at once.
+     */
+    @OptIn(UnstableApi::class)
+    private inner class Softened(private val inner: ExoPlayer) : ForwardingPlayer(inner) {
+        override fun play() = soften(true)
+
+        override fun pause() = soften(false)
+
+        override fun setPlayWhenReady(playWhenReady: Boolean) = soften(playWhenReady)
+
+        private fun soften(play: Boolean) {
+            pauseRamp?.cancel()
+            val scope = (application as HihuApplication).scope
+            when (play) {
+                true -> {
+                    if (!inner.playWhenReady) normalizer.setFade(Normalizer.Fade.Pause, 0f)
+                    inner.play()
+                    pauseRamp = scope.launch { rampPause(to = 1f) }
+                }
+                false -> {
+                    if (!inner.isPlaying) {
+                        inner.pause()
+                        normalizer.setFade(Normalizer.Fade.Pause, 1f)
+                        return
+                    }
+                    pauseRamp = scope.launch {
+                        rampPause(to = 0f)
+                        // The player playing now: a crossfade may have handed the song over meanwhile.
+                        active.pause()
+                        normalizer.setFade(Normalizer.Fade.Pause, 1f)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The pause or play [Softened] is turning the volume for, kept by the service rather than by
+     * each wrapper, so one that a crossfade hands over part way still ends on the player playing.
+     */
+    private var pauseRamp: Job? = null
+
+    /** Moves the pause fade from where it is to [to] over the part of [PAUSE_FADE_MS] left. */
+    private suspend fun rampPause(to: Float) {
+        val from = normalizer.fade(Normalizer.Fade.Pause)
+        val steps = (kotlin.math.abs(to - from) * PAUSE_FADE_MS / PAUSE_STEP_MS).toInt()
+        for (step in 1..steps) {
+            delay(PAUSE_STEP_MS)
+            normalizer.setFade(Normalizer.Fade.Pause, from + (to - from) * step / steps)
+        }
+        normalizer.setFade(Normalizer.Fade.Pause, to)
+    }
+
     private var sleeping: Job? = null
+    private var fading: Job? = null
+    private var crossfading: Job? = null
+
+    /**
+     * Fades the music out before the sleep timer pauses it: over the last [SLEEP_FADE_MS] of a
+     * timed one, or the last [SONG_FADE_MS] of the song for "end of the song". Spent, the volume
+     * stays down until the player has paused, then comes back for the next time it plays; a timer
+     * turned off part way brings it back at once.
+     */
+    private suspend fun fadeForSleep() {
+        val timer = (application as HihuApplication).state.sleepTimer
+        // When the timed sleep timer last set would run out; passed, it ran out rather than being turned off.
+        var lastEndsAt: Long? = null
+        combine(timer.endsAt, timer.atEndOfSong) { endsAt, atEnd -> endsAt to atEnd }.collectLatest { (endsAt, atEnd) ->
+            val ranOut = lastEndsAt?.let { SystemClock.elapsedRealtime() >= it } == true
+            lastEndsAt = endsAt
+            when (endsAt == null && !atEnd) {
+                true -> {
+                    // Ran out: the music stays down until the pause that follows has come. "End of
+                    // the song" pauses before it is spent, and a timer turned off comes back at once.
+                    if (ranOut) {
+                        var waited = 0L
+                        while (active.playWhenReady && waited < PAUSE_WAIT_MS) {
+                            delay(FADE_STEP_MS)
+                            waited += FADE_STEP_MS
+                        }
+                    }
+                    applyFade(1f)
+                }
+                false -> while (true) {
+                    val left = when (endsAt) {
+                        null -> active.duration.takeIf { it != C.TIME_UNSET }?.let { it - active.currentPosition }
+                        else -> endsAt - SystemClock.elapsedRealtime()
+                    }
+                    val span = if (endsAt == null) SONG_FADE_MS else SLEEP_FADE_MS
+                    applyFade(left?.let { (it.toFloat() / span).coerceIn(0f, 1f) } ?: 1f)
+                    delay(FADE_STEP_MS)
+                }
+            }
+        }
+    }
+
+    private var lastFade = 1f
+
+    private fun applyFade(value: Float) {
+        if (value == lastFade) return
+        lastFade = value
+        normalizer.setFade(Normalizer.Fade.Sleep, value)
+    }
     private var equalizing: Job? = null
     private var equalizer: Equalizer? = null
     private var equalizerSession = 0
 
-    /** The speed, pitch, whether a broadcast plays and whether the equalizer is on, as the player is tuned. */
-    private data class Tuning(val speed: Float, val semitones: Int, val live: Boolean, val equalized: Boolean)
+    /** The sound session both players play into, which the equalizer runs on. */
+    private val audioSession = MutableStateFlow(0)
+
+    /**
+     * The speed, pitch, whether a broadcast plays, whether the equalizer is on and whether songs
+     * crossfade, as the player is tuned.
+     */
+    private data class Tuning(
+        val speed: Float,
+        val semitones: Int,
+        val live: Boolean,
+        val equalized: Boolean,
+        val crossfading: Boolean,
+    )
 
     /**
      * Runs the phone's equalizer on the player's audio session while the setting is on, and lets go
      * of it while off, so it costs nothing then.
      */
-    private fun followEqualizer(player: ExoPlayer) {
+    private fun followEqualizer() {
         val app = application as HihuApplication
         val effects = app.state.soundEffects
-        val session = MutableStateFlow(player.audioSessionId)
-        player.addListener(object : Player.Listener {
-            override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                session.value = audioSessionId
-            }
-        })
+        val session = audioSession
         equalizing = app.scope.launch {
-            combine(effects.on, effects.preset, effects.customLevels, session) { on, preset, custom, id ->
-                EqualizerWish(on, preset, custom, id)
-            }.collect { wish ->
-                val info = effects.info.value
+            // The phone's equalizer may be read after the service starts, as when a headset button
+            // starts it; it is followed too, so the equalizer still comes on then.
+            combine(effects.on, effects.preset, effects.customLevels, session, effects.info) { on, preset, custom, id, info ->
+                EqualizerWish(on, preset, custom, id) to info
+            }.collect { (wish, info) ->
                 if (!wish.on || info == null) {
                     equalizer?.release()
                     equalizer = null
@@ -218,8 +445,12 @@ class PlaybackService : MediaSessionService() {
                 runCatching {
                     val eq = equalizer?.takeIf { wish.session == equalizerSession } ?: run {
                         equalizer?.release()
-                        equalizerSession = wish.session
-                        Equalizer(0, wish.session).also { equalizer = it }
+                        // Let go before the new one is made, so one that cannot be made is tried again.
+                        equalizer = null
+                        Equalizer(0, wish.session).also {
+                            equalizer = it
+                            equalizerSession = wish.session
+                        }
                     }
                     effects.levels(info, wish.preset, wish.custom).forEachIndexed { band, level ->
                         eq.setBandLevel(band.toShort(), level.toShort())
@@ -523,6 +754,9 @@ class PlaybackService : MediaSessionService() {
         main.removeCallbacksAndMessages(null)
         skipping?.cancel()
         sleeping?.cancel()
+        fading?.cancel()
+        crossfading?.cancel()
+        pauseRamp?.cancel()
         equalizing?.cancel()
         runCatching { equalizer?.release() }
         equalizer = null
@@ -535,10 +769,10 @@ class PlaybackService : MediaSessionService() {
         runCatching { normalizer.detach() }
         // Where playback is, for the next start; a process ended without a pause has no other save.
         runCatching { (application as HihuApplication).state.playback.flush() }
-        session?.run {
-            player.release()
-            release()
-        }
+        session?.release()
+        runCatching { standby?.release() }
+        standby = null
+        active.release()
         session = null
         super.onDestroy()
     }
@@ -613,6 +847,22 @@ class PlaybackService : MediaSessionService() {
         const val TAG = "Hihu"
         const val HEART_ACTION = "app.hihu.HEART"
         val HEART = SessionCommand(HEART_ACTION, Bundle.EMPTY)
+
+        /** How long the music fades out before a timed sleep pauses it. */
+        const val SLEEP_FADE_MS = 30_000f
+
+        /** How long the end of a song fades out when the sleep timer stops there. */
+        const val SONG_FADE_MS = 10_000f
+
+        /** How often the fade steps down. */
+        const val FADE_STEP_MS = 250L
+
+
+        /** How long a spent fade waits for the pause before the volume comes back anyway. */
+        const val PAUSE_WAIT_MS = 3_000L
+        // How long a pause or a play from a controller takes to turn the music down or up.
+        const val PAUSE_FADE_MS = 300f
+        const val PAUSE_STEP_MS = 15L
         const val SEMITONES_PER_OCTAVE = 12.0
         const val MAX_RETRIES = 3
         const val FIRST_RETRY_MS = 2_000L

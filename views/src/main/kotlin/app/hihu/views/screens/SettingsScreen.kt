@@ -32,6 +32,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import app.hihu.state.CROSSFADE_CHOICES
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -272,6 +275,10 @@ fun SettingsScreen(
                     detail = R.string.stop_on_close_detail,
                     checked = stopOnClose,
                     onChange = preferences::setStopOnClose,
+                )
+                CrossfadeRow(
+                    seconds = preferences.crossfadeSeconds.collectAsStateWithLifecycle().value,
+                    onChange = preferences::setCrossfadeSeconds,
                 )
                 EqualizerRow(soundEffects)
             }
@@ -682,7 +689,6 @@ private fun Swatches(selected: Palette, onSelect: (Palette) -> Unit) {
     }
 }
 
-/** A setting that is on or off, with a line explaining it. The whole row toggles. */
 /** The equalizer, whether it is on, opening its sheet; left out on a phone without one. */
 @Composable
 private fun EqualizerRow(effects: SoundEffects) {
@@ -691,13 +697,14 @@ private fun EqualizerRow(effects: SoundEffects) {
     val on by effects.on.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
     if (open) EqualizerSheet(effects, onDismiss = { open = false })
+    val title = stringResource(R.string.equalizer_title)
     Column(
         Modifier
             .fillMaxWidth()
-            .clickable { open = true }
+            .clickable(onClickLabel = title, role = Role.Button) { open = true }
             .padding(horizontal = m.gapLg, vertical = m.gapSm),
     ) {
-        Text(stringResource(R.string.equalizer_title), style = MaterialTheme.typography.bodyLarge)
+        Text(title, style = MaterialTheme.typography.bodyLarge)
         Text(
             stringResource(if (on) R.string.state_on else R.string.state_off),
             style = MaterialTheme.typography.bodySmall,
@@ -706,6 +713,47 @@ private fun EqualizerRow(effects: SoundEffects) {
     }
 }
 
+/** How long songs fade into each other, picked from a small menu of [CROSSFADE_CHOICES]. */
+@Composable
+private fun CrossfadeRow(seconds: Int, onChange: (Int) -> Unit) {
+    val m = HihuTheme.metrics
+    var open by remember { mutableStateOf(false) }
+    val title = stringResource(R.string.crossfade)
+    Box {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = title, role = Role.Button) { open = true }
+                .padding(horizontal = m.gapLg, vertical = m.gapSm),
+        ) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                crossfadeLabel(seconds) + " · " + stringResource(R.string.crossfade_detail),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            CROSSFADE_CHOICES.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(crossfadeLabel(choice)) },
+                    onClick = {
+                        open = false
+                        onChange(choice)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun crossfadeLabel(seconds: Int): String = when (seconds == 0) {
+    true -> stringResource(R.string.state_off)
+    false -> pluralStringResource(R.plurals.crossfade_seconds, seconds, seconds)
+}
+
+/** A setting that is on or off, with a line explaining it. The whole row toggles. */
 @Composable
 private fun Toggle(title: Int, detail: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
     val m = HihuTheme.metrics

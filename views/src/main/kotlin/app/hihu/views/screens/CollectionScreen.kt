@@ -1,5 +1,10 @@
 package app.hihu.views.screens
 
+import app.hihu.views.chrome.MenuItem
+import app.hihu.views.chrome.LocalSongActions
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -117,12 +122,35 @@ fun CollectionScreen(
                 menu = { song, _, dismiss -> CommonSongItems(song, dismiss) },
             )
         }
-        FloatingIconButton(
-            Icons.back,
-            stringResource(R.string.back),
-            Modifier.statusBarsPadding().padding(horizontal = m.gapLg, vertical = m.gapSm),
-            onClick = onBack,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = m.gapLg, vertical = m.gapSm),
+        ) {
+            FloatingIconButton(Icons.back, stringResource(R.string.back), onClick = onBack)
+            Box(Modifier.weight(1f))
+            // A mix has no end to download up to.
+            if (!mix && songs.items.isNotEmpty()) DownloadAllMenu(open)
+        }
+    }
+}
+
+/**
+ * The page's menu, with "Download all": every song of the album or artist, the pages not loaded
+ * yet included, goes to the downloads. Each row then shows how far its download is.
+ */
+@Composable
+private fun DownloadAllMenu(open: OpenCollection) {
+    val actions = LocalSongActions.current
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        FloatingIconButton(Icons.more, stringResource(R.string.more), onClick = { menuOpen = true })
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            MenuItem(R.string.download_all) {
+                menuOpen = false
+                // Not shown on the play button, which would spin as if playing were on its way.
+                open.withAll(shown = false) { all -> actions.download(all.filter(actions.downloads::supports)) }
+            }
+        }
     }
 }
 
