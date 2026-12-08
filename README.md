@@ -3,16 +3,17 @@
 A light music player for Android, for YouTube Music and the music files on your phone.
 
 Built with Kotlin, Jetpack Compose and Media3. Material 3 colours follow your wallpaper.
-Decoding is handed to the audio DSP when the phone supports it (except while the equalizer is
-on), so playback with the screen off costs less battery.
+Decoding is handed to the audio DSP when the phone supports it (except while the equalizer or
+crossfade is on), so playback with the screen off costs less battery.
 
 <p>
-  <img src="docs/screenshots/home.png" width="16%" alt="Home">
-  <img src="docs/screenshots/player.png" width="16%" alt="Player">
-  <img src="docs/screenshots/lyrics.png" width="16%" alt="Synced lyrics">
-  <img src="docs/screenshots/artist.png" width="16%" alt="Artist">
-  <img src="docs/screenshots/queue.png" width="16%" alt="Queue">
-  <img src="docs/screenshots/explore.png" width="16%" alt="Explore">
+  <img src="docs/screenshots/home.png" width="14%" alt="Home">
+  <img src="docs/screenshots/player.png" width="14%" alt="Player">
+  <img src="docs/screenshots/lyrics.png" width="14%" alt="Synced lyrics">
+  <img src="docs/screenshots/artist.png" width="14%" alt="Artist">
+  <img src="docs/screenshots/queue.png" width="14%" alt="Queue">
+  <img src="docs/screenshots/explore.png" width="14%" alt="Explore">
+  <img src="docs/screenshots/sleep.png" width="14%" alt="Sleep timer">
 </p>
 
 ## Status
