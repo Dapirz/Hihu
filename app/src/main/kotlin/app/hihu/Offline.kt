@@ -34,6 +34,7 @@ import app.hihu.music.LiveStreamException
 import app.hihu.music.Song
 import app.hihu.music.ResolvedStream
 import app.hihu.music.StreamResolver
+import app.hihu.state.KeptStreams
 import app.hihu.state.DownloadEngine
 import app.hihu.state.DownloadProgress
 import app.hihu.state.DownloadStatus
@@ -59,7 +60,7 @@ class Offline(
     private val keepStreamed: () -> Boolean = { false },
     /** The quality the song with this URI streams in now, so a song kept in one is not played for another. */
     private val quality: (uri: String) -> String = { "" },
-) : DownloadEngine {
+) : DownloadEngine, KeptStreams {
     private val schemes = resolvers.associateBy { it.scheme }
     private val database = StandaloneDatabaseProvider(context)
     private val cache = SimpleCache(File(context.filesDir, FOLDER), NoOpCacheEvictor(), database)
@@ -206,12 +207,25 @@ class Offline(
         val uri = spec.uri.toString()
         if (spec.uri.scheme !in schemes || LiveStreams.isLive(uri)) return null
         val key = "$uri@${quality(uri)}"
-        val length = ContentMetadata.getContentLength(streamed.getContentMetadata(key))
-        val whole = length != C.LENGTH_UNSET.toLong() && streamed.isCached(key, 0, length)
+        if (isWhole(key)) return key
+        // Offline, a song kept whole in another quality plays from there rather than failing.
+        if (!online) streamed.keys.firstOrNull { it.startsWith("$uri@") && isWhole(it) }?.let { return it }
         // A stream URL is fetched anew each run and may not be the very file kept last time.
-        if (!whole && openedThisRun.add(key)) streamed.removeResource(key)
+        if (openedThisRun.add(key)) streamed.removeResource(key)
         return key
     }
+
+    private fun isWhole(key: String): Boolean {
+        val length = ContentMetadata.getContentLength(streamed.getContentMetadata(key))
+        return length != C.LENGTH_UNSET.toLong() && streamed.isCached(key, 0, length)
+    }
+
+    /**
+     * The URIs of the songs kept whole from streaming, in any quality, so they play with no
+     * network. Blocks, so not on the main thread.
+     */
+    override fun keptUris(): Set<String> =
+        streamed.keys.filter(::isWhole).mapTo(HashSet()) { it.substringBeforeLast('@') }
 
     /** Lets go of every song kept from streaming. Blocks, so not on the main thread. */
     fun forgetStreamed() {
@@ -333,6 +347,10 @@ class Offline(
     /** Whether the network in use costs per byte, as last told by the system; true until it says. */
     private var metered = true
 
+    /** Whether the phone can reach the internet now, as last told by the system. Read on the loading thread. */
+    @Volatile
+    private var online = true
+
     private fun stopReasonFor(request: DownloadRequest): Int = when (request.data.contentEquals(WIFI_ONLY) && metered) {
         true -> STOP_ON_MOBILE
         false -> Download.STOP_REASON_NONE
@@ -354,14 +372,19 @@ class Offline(
 
     init {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        // With no network at all the callback says nothing, so it starts from what is there now.
+        online = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
         connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 metered = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                online = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 applyNetwork()
             }
 
             override fun onLost(network: Network) {
                 metered = true
+                online = false
                 applyNetwork()
             }
         }, main)

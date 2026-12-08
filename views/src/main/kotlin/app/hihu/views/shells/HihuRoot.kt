@@ -25,8 +25,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -101,6 +117,9 @@ import app.hihu.views.screens.SearchScreen
 import app.hihu.views.screens.SettingsScreen
 import app.hihu.views.screens.SignInScreen
 import app.hihu.state.Account
+import app.hihu.state.SleepTimer
+import app.hihu.state.AutoLists
+import app.hihu.state.SoundEffects
 import app.hihu.ui.COMPACT_HEIGHT
 import app.hihu.ui.COMPACT_SCALE
 import androidx.compose.ui.platform.LocalDensity
@@ -148,6 +167,12 @@ class AppState(
     val preferences: Preferences,
     /** The YouTube Music account, signed in or not. */
     val account: Account,
+    /** Pauses the music after a while, or at the end of the song. */
+    val sleepTimer: SleepTimer,
+    /** The phone's equalizer on the music. */
+    val soundEffects: SoundEffects,
+    /** The lists Hihu makes on its own: songs kept from streaming, and the top 50. */
+    val autoLists: AutoLists,
 )
 
 /**
@@ -289,6 +314,7 @@ fun HihuRoot(app: AppState) {
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: () -> Unit, onSaveQueue: (List<Song>) -> Unit) {
+    val m = HihuTheme.metrics
     val navigator = app.navigator
     val stack by navigator.stack.collectAsStateWithLifecycle()
     // Without the position, which ticks twice a second: only the player and the mini player's line
@@ -301,6 +327,9 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
     val played by app.history.recent.collectAsStateWithLifecycle()
     val discovering by app.radio.discovering.collectAsStateWithLifecycle()
     val canDiscover = remember(hearted, played) { app.radio.canDiscover(hearted, played) }
+    // Home's mood chips and Search's browse grid come from the explore feed, asked for once.
+    val explorePage by app.explore.page.collectAsStateWithLifecycle()
+    LaunchedEffect(app.explore) { app.explore.openFeed() }
     // Each screen keeps what it saves, like how far its list is scrolled, while another covers it.
     val saved = rememberSaveableStateHolder()
     val openSettings = { navigator.push(Destination.Settings) }
@@ -319,7 +348,7 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
 
     // The library's chosen chip lives here, not in the library screen, so it is still chosen
     // after the player or a playlist has covered the library and gone again.
-    var librarySection by rememberSaveable { mutableStateOf(LibrarySection.Playlists) }
+    var librarySection by rememberSaveable { mutableStateOf<LibrarySection?>(null) }
 
     // The player, the queue, settings and sign-in cover the tabs; the tabs and what is opened
     // from them share the bottom bar. Each layer changes with a short slide and fade.
@@ -340,7 +369,7 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                     CompositionLocalProvider(LocalCoverTransition provides cover) {
                         val live by app.playback.state.collectAsStateWithLifecycle()
                         saved.SaveableStateProvider("player") {
-                            PlayerScreen(live, app.playback, app.lyrics, app.preferences, app.streamQuality, onClose = { navigator.pop() }, onQueue = { navigator.push(Destination.Queue) })
+                            PlayerScreen(live, app.playback, app.lyrics, app.preferences, app.streamQuality, app.sleepTimer, app.soundEffects, onClose = { navigator.pop() }, onQueue = { navigator.push(Destination.Queue) })
                         }
                     }
                 }
@@ -354,6 +383,7 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                         app.hidden,
                         app.bugReport,
                         app.account,
+                        app.soundEffects,
                         onSignIn = { navigator.push(Destination.SignIn) },
                         onBack = { navigator.pop() },
                     )
@@ -366,6 +396,13 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                         BottomChrome(navigator.tab, now, navigator, app.playback)
                     }
                 }) { padding ->
+                    // A soft wash of the theme's colour behind the big titles at the top.
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(m.headerGlow)
+                            .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primaryContainer.copy(alpha = GLOW_ALPHA), Color.Transparent))),
+                    )
                     AnimatedContent(
                         targetState = base to stack.size,
                         transitionSpec = { screenTransition(initialState, targetState) },
@@ -382,6 +419,8 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                                 contentPadding = padding,
                                 onOpen = openCollection,
                                 onSettings = openSettings,
+                                moods = explorePage.feed?.moods.orEmpty(),
+                                onMood = openMood,
                             )
                             Destination.Home -> HomeScreen(
                                 home = app.home,
@@ -393,6 +432,8 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                                 onSettings = openSettings,
                                 onShuffle = app.radio::discover.takeIf { canDiscover },
                                 shuffling = discovering,
+                                moods = explorePage.feed?.moods.orEmpty(),
+                                onMood = openMood,
                             )
                             Destination.Explore -> ExploreScreen(
                                 explore = app.explore,
@@ -415,6 +456,7 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                                 downloads = app.downloads,
                                 history = app.history,
                                 listening = app.listening,
+                                autoLists = app.autoLists,
                                 playback = app.playback,
                                 now = now,
                                 contentPadding = padding,
@@ -602,51 +644,94 @@ private fun Dialogs(
     }
 }
 
-/** The floating mini player, when something is loaded, above the bottom navigation. */
+/**
+ * One floating box over the content, which scrolls on behind it: the mini player on top when
+ * something is loaded, the tabs under it. Short on height, the tabs drop their labels.
+ */
 @Composable
 private fun BottomChrome(current: Destination.Tab, now: NowPlaying, navigator: Navigator, playback: Playback) {
     val m = HihuTheme.metrics
-    Column {
-        if (now.songId != null) {
-            // The live state is read only inside the line's drawing, never here.
-            val live = playback.state.collectAsStateWithLifecycle()
-            MiniPlayer(
-                now = now,
-                played = {
-                    val state = live.value
-                    when (state.durationMs > 0) {
-                        true -> (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
-                        false -> 0f
-                    }
-                },
-                onOpen = { navigator.push(Destination.Player) },
-                onToggle = playback::toggle,
-                onPrevious = playback::previous,
-                onNext = playback::next,
-            )
-        }
-        // Short on height, the bar keeps its icons and drops the labels, which the icons then say.
-        NavigationBar(modifier = if (m.compact) Modifier.height(m.roundButton + m.gapSm) else Modifier) {
-            Destination.tabs.forEach { tab ->
-                val (icon, label) = when (tab) {
-                    Destination.Home -> Icons.home to R.string.tab_home
-                    Destination.Search -> Icons.search to R.string.tab_search
-                    Destination.Explore -> Icons.explore to R.string.tab_explore
-                    Destination.Library -> Icons.library to R.string.tab_library
-                }
-                NavigationBarItem(
-                    selected = tab == current,
-                    onClick = { navigator.select(tab) },
-                    icon = {
-                        Icon(
-                            painterResource(icon),
-                            contentDescription = if (m.compact) stringResource(label) else null,
-                            modifier = Modifier.size(m.iconMd),
-                        )
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = NAV_ALPHA),
+        shape = RoundedCornerShape(m.radiusSheet),
+        shadowElevation = m.navShadow,
+        modifier = Modifier
+            .navigationBarsPadding()
+            .padding(start = m.gapMd, end = m.gapMd, bottom = m.gapSm)
+            .fillMaxWidth(),
+    ) {
+        Column {
+            if (now.songId != null) {
+                // The live state is read only inside the line's drawing, never here.
+                val live = playback.state.collectAsStateWithLifecycle()
+                MiniPlayer(
+                    now = now,
+                    played = {
+                        val state = live.value
+                        when (state.durationMs > 0) {
+                            true -> (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
+                            false -> 0f
+                        }
                     },
-                    label = if (m.compact) null else ({ Text(stringResource(label)) }),
+                    onOpen = { navigator.push(Destination.Player) },
+                    onToggle = playback::toggle,
+                    onPrevious = playback::previous,
+                    onNext = playback::next,
+                    modifier = Modifier.padding(start = m.gapXs, end = m.gapXs, top = m.gapXs),
                 )
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(if (m.compact) m.roundButton else m.navBarHeight)
+                    .padding(m.gapXs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Destination.tabs.forEach { tab ->
+                    val (icon, label) = when (tab) {
+                        Destination.Home -> Icons.home to R.string.tab_home
+                        Destination.Search -> Icons.search to R.string.tab_search
+                        Destination.Explore -> Icons.explore to R.string.tab_explore
+                        Destination.Library -> Icons.library to R.string.tab_library
+                    }
+                    NavItem(
+                        selected = tab == current,
+                        icon = icon,
+                        label = stringResource(label),
+                        modifier = Modifier.weight(1f),
+                        onClick = { navigator.select(tab) },
+                    )
+                }
             }
         }
     }
 }
+
+/** One tab in the floating bar: its icon over its name, on a lit pill when it is the one showing. */
+@Composable
+private fun NavItem(selected: Boolean, icon: Int, label: String, modifier: Modifier, onClick: () -> Unit) {
+    val m = HihuTheme.metrics
+    val colors = MaterialTheme.colorScheme
+    val content = when (selected) {
+        true -> colors.onSecondaryContainer
+        false -> colors.onSurfaceVariant
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(m.radiusPill))
+            .background(if (selected) colors.secondaryContainer else Color.Transparent)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+    ) {
+        Icon(painterResource(icon), contentDescription = if (m.compact) label else null, tint = content, modifier = Modifier.size(m.iconMd))
+        if (!m.compact) Text(label, style = MaterialTheme.typography.labelMedium, color = content, maxLines = 1)
+    }
+}
+
+/** How solid the floating bar is; a little of the list shows through. */
+private const val NAV_ALPHA = 0.98f
+
+/** How strong the theme's colour is at the very top of a tab. */
+private const val GLOW_ALPHA = 0.45f

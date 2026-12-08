@@ -361,4 +361,26 @@
     <string name="play_album_version">Play the album version</string>
     <string name="autoplay_detail">When a playlist or album ends, play similar songs. Not with shuffle or repeat on, or for files on the phone.</string>
     <string name="normalize_detail">Turns loud songs down so every song plays at a similar volume. YouTube songs only.</string>
+    <string name="sleep_title">Sleep timer</string>
+    <string name="sleep_off">Off</string>
+    <string name="sleep_left">Pauses in %1$s</string>
+    <string name="sleep_at_end">End of song</string>
+    <string name="sleep_at_end_on">Pauses at the end of this song</string>
+    <string name="sleep_cancel">Turn off timer</string>
+    <plurals name="sleep_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="equalizer_title">Equalizer</string>
+    <string name="equalizer_custom">Custom</string>
+    <string name="equalizer_note">Uses your phone\'s equalizer. While on, playback uses a little more battery.</string>
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_afternoon">Good afternoon</string>
+    <string name="greeting_evening">Good evening</string>
+    <string name="greeting_night">Good night</string>
+    <string name="library_collections">Collections</string>
+    <string name="section_cached">Kept from streaming</string>
+    <string name="section_top">Your top 50</string>
+    <string name="cached_empty">Songs you play are kept here as they stream, up to 200 MB, so they play without internet.</string>
+    <string name="top_empty">The songs you listen to most in the last 90 days show up here.</string>
 </resources>

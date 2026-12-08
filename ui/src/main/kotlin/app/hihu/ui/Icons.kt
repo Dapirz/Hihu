@@ -39,4 +39,11 @@ object Icons {
     val radio = R.drawable.ic_radio
     val hide = R.drawable.ic_block
     val delete = R.drawable.ic_delete
+    val sleep = R.drawable.ic_bedtime
+    val chevronRight = R.drawable.ic_chevron_right
+    val top = R.drawable.ic_trending_up
+    val cached = R.drawable.ic_cloud_done
+    val phone = R.drawable.ic_smartphone
+    val stats = R.drawable.ic_bar_chart
+    val account = R.drawable.ic_account_circle
 }

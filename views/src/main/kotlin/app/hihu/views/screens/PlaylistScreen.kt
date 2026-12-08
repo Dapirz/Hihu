@@ -46,7 +46,10 @@ import app.hihu.ui.Icons
 import app.hihu.views.chrome.SelectionBar
 import app.hihu.views.R
 import app.hihu.views.shared.ButtonLabel
-import app.hihu.views.shared.HeaderButtons
+import app.hihu.views.shared.CoverHeader
+import app.hihu.views.shared.FloatingIconButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import app.hihu.views.chrome.CommonSongItems
 import app.hihu.views.chrome.ConfirmDialog
 import app.hihu.views.chrome.LocalSongActions
@@ -83,51 +86,11 @@ fun PlaylistScreen(
     var deleting by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = m.gapXs)) {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(Icons.back), stringResource(R.string.back), Modifier.size(m.iconMd))
-            }
-            Box(Modifier.weight(1f))
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(painterResource(Icons.more), stringResource(R.string.more), Modifier.size(m.iconMd))
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    val actions = LocalSongActions.current
-                    if (songs.orEmpty().any(actions.downloads::supports)) {
-                        MenuItem(R.string.download_all) {
-                            menuOpen = false
-                            actions.download(songs.orEmpty())
-                        }
-                    }
-                    // A switch in the menu: marked, songs added later are downloaded on Wi-Fi too.
-                    val keptState = stringResource(if (kept) R.string.state_on else R.string.state_off)
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.keep_downloaded)) },
-                        trailingIcon = {
-                            if (kept) Icon(painterResource(Icons.check), contentDescription = null, Modifier.size(m.iconMd))
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onKeep(!kept)
-                        },
-                        modifier = Modifier.semantics { stateDescription = keptState },
-                    )
-                    MenuItem(R.string.playlist_rename) {
-                        menuOpen = false
-                        renaming = true
-                    }
-                    MenuItem(R.string.playlist_delete) {
-                        menuOpen = false
-                        deleting = true
-                    }
-                }
-            }
-        }
+    // The cover runs under the status bar; back and the menu float over it.
+    Box(Modifier.fillMaxSize()) {
         val list = songs
         when {
-            list == null || summary == null -> SkeletonRows()
+            list == null || summary == null -> Box(Modifier.statusBarsPadding().padding(top = m.playerTopButton + m.gapSm)) { SkeletonRows() }
             list.isEmpty() -> Column {
                 Header(summary.name, summary.artworkUri, list, playback, onPlayed)
                 Message(stringResource(R.string.playlist_empty))
@@ -160,6 +123,46 @@ fun PlaylistScreen(
                 },
             )
         }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = m.gapLg, vertical = m.gapSm),
+        ) {
+            FloatingIconButton(Icons.back, stringResource(R.string.back), onClick = onBack)
+            Box(Modifier.weight(1f))
+            Box {
+                FloatingIconButton(Icons.more, stringResource(R.string.more), onClick = { menuOpen = true })
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    val actions = LocalSongActions.current
+                    if (songs.orEmpty().any(actions.downloads::supports)) {
+                        MenuItem(R.string.download_all) {
+                            menuOpen = false
+                            actions.download(songs.orEmpty())
+                        }
+                    }
+                    // A switch in the menu: marked, songs added later are downloaded on Wi-Fi too.
+                    val keptState = stringResource(if (kept) R.string.state_on else R.string.state_off)
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.keep_downloaded)) },
+                        trailingIcon = {
+                            if (kept) Icon(painterResource(Icons.check), contentDescription = null, Modifier.size(m.iconMd))
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onKeep(!kept)
+                        },
+                        modifier = Modifier.semantics { stateDescription = keptState },
+                    )
+                    MenuItem(R.string.playlist_rename) {
+                        menuOpen = false
+                        renaming = true
+                    }
+                    MenuItem(R.string.playlist_delete) {
+                        menuOpen = false
+                        deleting = true
+                    }
+                }
+            }
+        }
     }
 
     if (renaming && summary != null) {
@@ -191,35 +194,20 @@ fun PlaylistScreen(
 @Composable
 private fun Header(name: String, artworkUri: String?, songs: List<Song>, playback: Playback, onPlayed: () -> Unit) {
     val m = HihuTheme.metrics
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = m.gapXl, vertical = m.gapLg),
-    ) {
-        Artwork(artworkUri, m.collectionArtwork, radius = m.radiusLg)
-        Text(
-            name,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = m.gapLg),
-        )
-        Text(
-            pluralStringResource(R.plurals.library_count, songs.size, songs.size),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = m.gapXs),
-        )
-        HeaderButtons(Modifier.padding(top = m.gapLg)) {
-            Button(onClick = { onPlayed(); playback.playAll(songs, shuffle = false) }, enabled = songs.isNotEmpty()) {
-                Icon(painterResource(Icons.play), contentDescription = null, Modifier.size(m.iconSm))
-                ButtonLabel(stringResource(R.string.play_all))
-            }
-            FilledTonalButton(onClick = { onPlayed(); playback.playAll(songs, shuffle = true) }, enabled = songs.isNotEmpty()) {
-                Icon(painterResource(Icons.shuffle), contentDescription = null, Modifier.size(m.iconSm))
-                ButtonLabel(stringResource(R.string.shuffle))
-            }
+    CoverHeader(artworkUri, name, pluralStringResource(R.plurals.library_count, songs.size, songs.size)) {
+        FilledIconButton(
+            onClick = { onPlayed(); playback.playAll(songs, shuffle = false) },
+            enabled = songs.isNotEmpty(),
+            modifier = Modifier.size(m.roundButtonLg),
+        ) {
+            Icon(painterResource(Icons.play), stringResource(R.string.play_all), Modifier.size(m.iconLg))
+        }
+        FilledTonalIconButton(
+            onClick = { onPlayed(); playback.playAll(songs, shuffle = true) },
+            enabled = songs.isNotEmpty(),
+            modifier = Modifier.size(m.roundButton),
+        ) {
+            Icon(painterResource(Icons.shuffle), stringResource(R.string.shuffle), Modifier.size(m.iconMd))
         }
     }
 }

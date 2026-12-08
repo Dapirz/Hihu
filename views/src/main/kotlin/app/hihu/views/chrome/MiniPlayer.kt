@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -77,7 +78,6 @@ fun MiniPlayer(
         contentColor = colors.content,
         shape = RoundedCornerShape(m.radiusPill),
         modifier = modifier
-            .padding(horizontal = m.gapSm, vertical = m.gapSm)
             .graphicsLayer { translationX = shift }
             .pointerInput(Unit) {
                 val limit = m.swipeDistance.toPx()
@@ -136,7 +136,12 @@ fun MiniPlayer(
                 IconButton(onClick = onPrevious, enabled = now.hasPrevious, colors = buttons) {
                     Icon(painterResource(Icons.previous), stringResource(R.string.previous), Modifier.size(m.iconMd))
                 }
-                IconButton(onClick = onToggle, colors = buttons) {
+                // Play stands out as a filled circle in the cover's own text colour.
+                FilledIconButton(
+                    onClick = onToggle,
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.content, contentColor = colors.tint),
+                    modifier = Modifier.size(m.roundButton),
+                ) {
                     val (icon, label) = when (now.showsPause) {
                         true -> Icons.pause to R.string.pause
                         false -> Icons.play to R.string.play

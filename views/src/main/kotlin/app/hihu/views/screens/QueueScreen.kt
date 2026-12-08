@@ -1,5 +1,11 @@
 package app.hihu.views.screens
 
+import app.hihu.views.shared.rememberCoverColors
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -79,7 +85,15 @@ fun QueueScreen(playback: Playback, radio: Radio, now: NowPlaying, onSave: (List
         Unit
     }
 
+    val cover = rememberCoverColors(now.artworkUri)
     Box(Modifier.fillMaxSize()) {
+        // The playing song's colour at the top, fading into the page, so the queue reads as the player's.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(m.headerGlow)
+                .background(Brush.verticalGradient(listOf(cover.tint.copy(alpha = QUEUE_GLOW_ALPHA), Color.Transparent))),
+        )
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = m.gapXs)) {
                 IconButton(onClick = onClose) {
@@ -162,3 +176,6 @@ fun QueueScreen(playback: Playback, radio: Radio, now: NowPlaying, onSave: (List
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
 }
+
+/** How strong the cover's colour is at the very top of the queue. */
+private const val QUEUE_GLOW_ALPHA = 0.7f

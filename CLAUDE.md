@@ -21,7 +21,9 @@ state/          app-wide state holders and all async work: Playback, Library, Se
                 Listening (how long each song is heard per day, and the statistics and streak from it), LikedDownloads
                 (hearted songs downloaded, over Wi-Fi or mobile data too), DownloadExtras (a download's cover and
                 lyrics kept for offline), KeptPlaylists (playlists kept downloaded in full, on Wi-Fi),
-                BugReport (the log a user shares for a bug), StreamQuality (the quality each stream opens in,
+                BugReport (the log a user shares for a bug), SleepTimer, SoundEffects (the phone's
+                equalizer, asked once at start, which the service follows), AutoLists (the songs kept
+                from streaming, behind KeptStreams, and the top 50), StreamQuality (the quality each stream opens in,
                 with a pick for the playing song only, read by the resolver through the app)
 music/          models and provider interfaces only (Song, Collection, Page, SongLibrary, MusicSearch,
                 MusicBrowse, MusicAccount, StreamResolver), pure Kotlin

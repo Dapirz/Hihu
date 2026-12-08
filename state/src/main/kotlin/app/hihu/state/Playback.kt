@@ -542,6 +542,12 @@ class Playback(
         }
     }
 
+    /** Pauses the music, if it plays; a sleep timer ends this way. */
+    fun pause() {
+        val c = controller ?: return
+        c.pause()
+    }
+
     fun toggle() {
         val c = controller ?: return later(::toggle)
         // A song still loading stops too: the button shows a pause for it.

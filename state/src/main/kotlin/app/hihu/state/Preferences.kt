@@ -81,6 +81,36 @@ class Preferences(context: Context) {
     }
 
     /**
+     * The phone's equalizer on the music: off by default. [equalizerPreset] is one of the phone's
+     * presets by number, or [CUSTOM_PRESET] for the levels in [equalizerLevels], one per band in
+     * millibels. The player reads all three as it plays.
+     */
+    private val _equalizerOn = MutableStateFlow(prefs.getBoolean(KEY_EQ_ON, false))
+    val equalizerOn: StateFlow<Boolean> = _equalizerOn.asStateFlow()
+    private val _equalizerPreset = MutableStateFlow(prefs.getInt(KEY_EQ_PRESET, CUSTOM_PRESET))
+    val equalizerPreset: StateFlow<Int> = _equalizerPreset.asStateFlow()
+    private val _equalizerLevels = MutableStateFlow(
+        prefs.getString(KEY_EQ_LEVELS, "").orEmpty().split(',').mapNotNull(String::toIntOrNull),
+    )
+    val equalizerLevels: StateFlow<List<Int>> = _equalizerLevels.asStateFlow()
+
+    fun setEqualizerOn(value: Boolean) {
+        _equalizerOn.value = value
+        prefs.edit().putBoolean(KEY_EQ_ON, value).apply()
+    }
+
+    fun setEqualizerPreset(value: Int) {
+        _equalizerPreset.value = value
+        prefs.edit().putInt(KEY_EQ_PRESET, value).apply()
+    }
+
+    fun setEqualizerLevels(value: List<Int>) {
+        _equalizerLevels.value = value
+        _equalizerPreset.value = CUSTOM_PRESET
+        prefs.edit().putString(KEY_EQ_LEVELS, value.joinToString(",")).putInt(KEY_EQ_PRESET, CUSTOM_PRESET).apply()
+    }
+
+    /**
      * Keeping the songs streamed lately on the phone, up to a set size, so playing one again uses
      * no data. On by default; turned off, what was kept is let go.
      */
@@ -320,6 +350,9 @@ class Preferences(context: Context) {
         const val KEY_SPEED = "speed"
         const val KEY_SEMITONES = "semitones"
         const val KEY_KEEP_STREAMED = "keep_streamed"
+        const val KEY_EQ_ON = "equalizer_on"
+        const val KEY_EQ_PRESET = "equalizer_preset"
+        const val KEY_EQ_LEVELS = "equalizer_levels"
         const val NORMAL_SPEED = 1f
         const val KEY_LYRICS_LATIN = "lyrics_latin"
         const val KEY_LYRICS_AWAKE = "lyrics_awake"
@@ -336,6 +369,9 @@ enum class LibrarySort { Added, Title, Artist, Count }
 
 /** The sizes lyrics can be drawn at, as a share of the normal size. */
 val LYRICS_SIZES = listOf(0.9f, 1f, 1.2f, 1.4f)
+
+/** The equalizer's preset when the user set the bands by hand. */
+const val CUSTOM_PRESET = -1
 
 /** The library lists the user can put in another order. */
 enum class SortedList { Favorites, Downloads, Device, Playlists }

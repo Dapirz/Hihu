@@ -1,5 +1,6 @@
 package app.hihu.views.shared
 
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,29 +15,45 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import app.hihu.ui.HihuTheme
 import app.hihu.ui.Icons
 import app.hihu.views.R
 
 /**
- * The large accent-coloured title of a tab, with the settings button on the right and, when
- * [onSearch] is given, a search button before it.
+ * The big title of a tab or library page, with the settings button on the right and, when
+ * [onSearch] is given, a search button before it. With [onBack] it starts with a back arrow.
  */
 @Composable
-fun ScreenTitle(text: String, onSettings: () -> Unit, modifier: Modifier = Modifier, onSearch: (() -> Unit)? = null) {
+fun ScreenTitle(
+    text: String,
+    onSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    onSearch: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
+    /** More buttons before the settings one, for what a screen keeps up here in a short window. */
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     val m = HihuTheme.metrics
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth().padding(start = m.gapXl, end = m.gapSm),
+        modifier = modifier.fillMaxWidth().padding(start = if (onBack == null) m.gapXl else m.gapXs, end = m.gapSm),
     ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(painterResource(Icons.back), stringResource(R.string.back), Modifier.size(m.iconMd))
+            }
+        }
         Text(
             text,
-            style = when (m.compact) {
-                true -> MaterialTheme.typography.titleLarge
-                false -> MaterialTheme.typography.headlineMedium
+            style = when {
+                m.compact -> MaterialTheme.typography.titleLarge
+                onBack != null -> MaterialTheme.typography.headlineMedium
+                else -> MaterialTheme.typography.displaySmall
             },
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (onSearch != null) {
@@ -44,6 +61,7 @@ fun ScreenTitle(text: String, onSettings: () -> Unit, modifier: Modifier = Modif
                 Icon(painterResource(Icons.search), stringResource(R.string.library_search), Modifier.size(m.iconMd))
             }
         }
+        actions()
         IconButton(onClick = onSettings) {
             Icon(painterResource(Icons.settings), stringResource(R.string.settings), Modifier.size(m.iconMd))
         }

@@ -8,6 +8,9 @@ import app.hihu.views.shared.trimCovers
 import app.hihu.views.shared.keepCover
 import app.hihu.views.shared.forgetCover
 import app.hihu.views.shared.sweepCovers
+import app.hihu.state.SleepTimer
+import app.hihu.state.AutoLists
+import app.hihu.state.SoundEffects
 import app.hihu.state.DownloadExtras
 import app.hihu.state.KeptPlaylists
 import android.os.Bundle
@@ -194,6 +197,9 @@ class HihuApplication : Application() {
             links = youtube,
             preferences = preferences,
             account = account,
+            sleepTimer = SleepTimer(playback, scope),
+            soundEffects = SoundEffects(preferences, probe = { probeEqualizer() }, scope = scope),
+            autoLists = AutoLists(store, offline, hidden.rule, scope),
         )
         followAccount(account)
         // A download keeps its cover and lyrics too, each when its setting is on.

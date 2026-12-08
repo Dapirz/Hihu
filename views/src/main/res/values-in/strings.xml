@@ -343,4 +343,25 @@
     <string name="play_album_version">Putar versi albumnya</string>
     <string name="autoplay_detail">Saat playlist atau album habis, putar lagu serupa. Tidak saat Acak atau Ulangi menyala, atau untuk file di HP.</string>
     <string name="normalize_detail">Memelankan lagu yang terlalu keras agar volume tiap lagu mirip. Hanya lagu YouTube.</string>
+    <string name="sleep_title">Timer tidur</string>
+    <string name="sleep_off">Mati</string>
+    <string name="sleep_left">Berhenti dalam %1$s</string>
+    <string name="sleep_at_end">Akhir lagu</string>
+    <string name="sleep_at_end_on">Berhenti di akhir lagu ini</string>
+    <string name="sleep_cancel">Matikan timer</string>
+    <plurals name="sleep_minutes">
+        <item quantity="other">%d menit</item>
+    </plurals>
+    <string name="equalizer_title">Equalizer</string>
+    <string name="equalizer_custom">Kustom</string>
+    <string name="equalizer_note">Memakai equalizer bawaan HP. Selama aktif, baterai terpakai sedikit lebih banyak.</string>
+    <string name="greeting_morning">Selamat pagi</string>
+    <string name="greeting_afternoon">Selamat siang</string>
+    <string name="greeting_evening">Selamat sore</string>
+    <string name="greeting_night">Selamat malam</string>
+    <string name="library_collections">Koleksi</string>
+    <string name="section_cached">Tersimpan dari streaming</string>
+    <string name="section_top">Top 50 kamu</string>
+    <string name="cached_empty">Lagu yang kamu putar disimpan di sini saat streaming, sampai 200 MB, jadi bisa diputar tanpa internet.</string>
+    <string name="top_empty">Lagu yang paling sering kamu dengar dalam 90 hari terakhir muncul di sini.</string>
 </resources>

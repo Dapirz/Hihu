@@ -1,5 +1,7 @@
 package app.hihu.views.screens
 
+import app.hihu.views.shared.MoodGrid
+import app.hihu.music.Mood
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +82,9 @@ fun SearchScreen(
     contentPadding: PaddingValues,
     onOpen: (Collection) -> Unit,
     onSettings: () -> Unit,
+    /** YouTube Music's moods and genres, shown under past searches while nothing is typed; empty until loaded. */
+    moods: List<Mood> = emptyList(),
+    onMood: (Mood) -> Unit = {},
 ) {
     val m = HihuTheme.metrics
     val query by search.query.collectAsStateWithLifecycle()
@@ -132,9 +137,11 @@ fun SearchScreen(
             when {
                 focused && query.suggestions.isNotEmpty() ->
                     Suggestions(query.suggestions, listPadding, onPick = ::submit)
-                // With nothing typed, past searches stand in for the empty results.
-                text.isEmpty() && recent.isNotEmpty() && (focused || !results.loaded) -> Recent(
+                // With nothing typed, past searches and moods to browse stand in for the empty results.
+                text.isEmpty() && (recent.isNotEmpty() || moods.isNotEmpty()) && (focused || !results.loaded) -> Recent(
                     queries = recent,
+                    moods = moods,
+                    onMood = onMood,
                     padding = listPadding,
                     onPick = ::submit,
                     onRemove = search.history::remove,
@@ -235,10 +242,15 @@ private fun Suggestions(suggestions: List<String>, padding: PaddingValues, onPic
     }
 }
 
-/** Past searches, newest first: tap one to search it again, or remove it or all of them. */
+/**
+ * YouTube Music's moods and genres to browse, then past searches, newest first: tap one to
+ * search it again, or remove it or all of them.
+ */
 @Composable
 private fun Recent(
     queries: List<String>,
+    moods: List<Mood>,
+    onMood: (Mood) -> Unit,
     padding: PaddingValues,
     onPick: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -246,7 +258,19 @@ private fun Recent(
 ) {
     val m = HihuTheme.metrics
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-        item(key = "header") {
+        // The moods come first: a long history would push them out of sight.
+        if (moods.isNotEmpty()) item(key = "moods") {
+            Column(Modifier.padding(bottom = m.gapLg)) {
+                Text(
+                    stringResource(R.string.moods_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = m.gapXl, end = m.gapXl, top = m.gapMd, bottom = m.gapSm),
+                )
+                MoodGrid(moods, onMood)
+            }
+        }
+        if (queries.isNotEmpty()) item(key = "header") {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(start = m.gapXl, end = m.gapSm),

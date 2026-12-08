@@ -1,6 +1,8 @@
 package app.hihu
 
 import android.app.PendingIntent
+import android.media.audiofx.Equalizer
+import kotlinx.coroutines.flow.MutableStateFlow
 import android.database.ContentObserver
 import android.provider.Settings
 import android.content.Intent
@@ -133,8 +135,9 @@ class PlaybackService : MediaSessionService() {
                 app.state.preferences.speed,
                 app.state.preferences.semitones,
                 app.state.playback.state.map { it.live }.distinctUntilChanged(),
-                ::Triple,
-            ).collect { (wantedSpeed, wantedSemitones, live) ->
+                app.state.preferences.equalizerOn,
+                ::Tuning,
+            ).collect { (wantedSpeed, wantedSemitones, live, equalized) ->
                 val speed = when (live) {
                     true -> 1f
                     false -> wantedSpeed
@@ -146,12 +149,25 @@ class PlaybackService : MediaSessionService() {
                 val pitch = 2.0.pow(semitones / SEMITONES_PER_OCTAVE).toFloat()
                 // The audio DSP plays at the recorded speed and pitch only, so a changed one plays on
                 // the CPU: offload goes off before the change reaches the sink, and on again after.
-                val offload = speed == 1f && semitones == 0
+                // Nor does it run the equalizer, which needs the music decoded on the CPU.
+                val offload = speed == 1f && semitones == 0 && !equalized
                 if (!offload) setOffload(player, false)
                 player.playbackParameters = PlaybackParameters(speed, pitch)
                 if (offload) setOffload(player, true)
             }
         }
+        followEqualizer(player)
+        // The sleep timer's "end of the song": the player stops there by itself, then the timer is spent.
+        sleeping = app.scope.launch {
+            app.state.sleepTimer.atEndOfSong.collect { player.pauseAtEndOfMediaItems = it }
+        }
+        player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                    app.state.sleepTimer.ended()
+                }
+            }
+        })
         // The heart shows filled for a song in Favorites, and follows it changing anywhere.
         hearts = app.scope.launch { app.state.favorites.ids.collect { showHeart() } }
         player.addListener(object : Player.Listener {
@@ -168,6 +184,54 @@ class PlaybackService : MediaSessionService() {
     }
 
     private var skipping: Job? = null
+    private var sleeping: Job? = null
+    private var equalizing: Job? = null
+    private var equalizer: Equalizer? = null
+    private var equalizerSession = 0
+
+    /** The speed, pitch, whether a broadcast plays and whether the equalizer is on, as the player is tuned. */
+    private data class Tuning(val speed: Float, val semitones: Int, val live: Boolean, val equalized: Boolean)
+
+    /**
+     * Runs the phone's equalizer on the player's audio session while the setting is on, and lets go
+     * of it while off, so it costs nothing then.
+     */
+    private fun followEqualizer(player: ExoPlayer) {
+        val app = application as HihuApplication
+        val effects = app.state.soundEffects
+        val session = MutableStateFlow(player.audioSessionId)
+        player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                session.value = audioSessionId
+            }
+        })
+        equalizing = app.scope.launch {
+            combine(effects.on, effects.preset, effects.customLevels, session) { on, preset, custom, id ->
+                EqualizerWish(on, preset, custom, id)
+            }.collect { wish ->
+                val info = effects.info.value
+                if (!wish.on || info == null) {
+                    equalizer?.release()
+                    equalizer = null
+                    return@collect
+                }
+                runCatching {
+                    val eq = equalizer?.takeIf { wish.session == equalizerSession } ?: run {
+                        equalizer?.release()
+                        equalizerSession = wish.session
+                        Equalizer(0, wish.session).also { equalizer = it }
+                    }
+                    effects.levels(info, wish.preset, wish.custom).forEachIndexed { band, level ->
+                        eq.setBandLevel(band.toShort(), level.toShort())
+                    }
+                    eq.enabled = true
+                }.onFailure { Log.w(TAG, "playback: cannot run the equalizer", it) }
+            }
+        }
+    }
+
+    private data class EqualizerWish(val on: Boolean, val preset: Int, val custom: List<Int>, val session: Int)
+
     private var tuning: Job? = null
     private var hearts: Job? = null
 
@@ -458,6 +522,10 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         skipping?.cancel()
+        sleeping?.cancel()
+        equalizing?.cancel()
+        runCatching { equalizer?.release() }
+        equalizer = null
         tuning?.cancel()
         hearts?.cancel()
         runCatching { connectivity.unregisterNetworkCallback(network) }

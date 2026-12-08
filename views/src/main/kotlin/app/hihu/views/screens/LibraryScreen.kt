@@ -23,6 +23,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.text.font.FontWeight
+import app.hihu.state.AutoLists
+import app.hihu.state.AccountStatus
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalIconButton
@@ -87,13 +92,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 
-/** The parts of the library, one chip each. */
-enum class LibrarySection { Account, Playlists, Favorites, Downloads, History, Stats, Device }
+/** The parts of the library, each a row on its first page that opens a page of its own. */
+enum class LibrarySection { Favorites, Downloads, Cached, Top, Device, History, Stats, Account }
 
 /**
- * The user's own music: playlists, hearted songs, what was played, and the files on the device.
- * A row of chips picks one, and it shows on a rounded sheet under the title. The search button
- * opens a field that narrows whichever list is shown; the text stays when the part changes.
+ * The user's own music. The first page lists the collections, each opening a page of its own,
+ * then the playlists. The search button opens a field that narrows the list shown; the text
+ * stays when the page changes. Back from a collection returns to the first page.
  */
 @Composable
 fun LibraryScreen(
@@ -103,6 +108,7 @@ fun LibraryScreen(
     downloads: Downloads,
     history: History,
     listening: Listening,
+    autoLists: AutoLists,
     playback: Playback,
     now: NowPlaying,
     contentPadding: PaddingValues,
@@ -110,26 +116,32 @@ fun LibraryScreen(
     onOpenPlaylist: (Long) -> Unit,
     onNewPlaylist: () -> Unit,
     onImportPlaylist: () -> Unit,
-    section: LibrarySection,
-    onSection: (LibrarySection) -> Unit,
+    section: LibrarySection?,
+    onSection: (LibrarySection?) -> Unit,
     account: Account,
     onOpenCollection: (Collection) -> Unit,
     onSignIn: () -> Unit,
     preferences: Preferences,
 ) {
     val m = HihuTheme.metrics
-    // The sheet runs behind the floating mini player; only the list leaves room for it.
+    // The sheet runs behind the floating bar; only the list leaves room for it.
     val padding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val sections = rememberSaveableStateHolder()
+    BackHandler(enabled = section != null) { onSection(null) }
+    val title = when (section) {
+        null -> stringResource(R.string.tab_library)
+        else -> stringResource(sectionLabel(section))
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         ScreenTitle(
-            stringResource(R.string.brand),
+            title,
             onSettings = onSettings,
             modifier = Modifier.padding(top = m.titleGap),
-            onSearch = when (searching) {
+            onBack = section?.let { { onSection(null) } },
+            onSearch = when (searching || section == LibrarySection.Stats) {
                 true -> null
                 false -> ({ searching = true })
             },
@@ -146,21 +158,30 @@ fun LibraryScreen(
                 modifier = Modifier.padding(horizontal = m.gapLg, vertical = m.gapSm),
             )
         }
-        SectionChips(section, onSelect = onSection)
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(topStart = m.radiusSheet, topEnd = m.radiusSheet),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(top = m.gapMd),
         ) {
-            // Each part keeps what was picked in it, like the period or the scroll, while another is shown.
-            sections.SaveableStateProvider(section) { when (section) {
-                LibrarySection.Account -> AccountLibrary(account, query, padding, onOpenCollection, onSignIn)
-                LibrarySection.Playlists -> {
+            // Each page keeps what was picked in it, like the period or the scroll, while another is shown.
+            sections.SaveableStateProvider(section?.name ?: "overview") { when (section) {
+                null -> {
                     val all by playlists.all.collectAsStateWithLifecycle()
                     val sorting = rememberSorting(preferences, SortedList.Playlists)
                     val shown = remember(all, query, sorting.current) { all.matching(query) { it.name }.sortedFor(sorting.current) }
-                    PlaylistList(shown, query, sorting, padding, onOpenPlaylist, onNewPlaylist, onImportPlaylist)
+                    val hearted by favorites.songs.collectAsStateWithLifecycle()
+                    val saved by downloads.songs.collectAsStateWithLifecycle()
+                    val signedIn by account.status.collectAsStateWithLifecycle()
+                    val counts = mapOf(LibrarySection.Favorites to hearted.size, LibrarySection.Downloads to saved.size)
+                    // The account's library only shows while signed in; signing in is in Settings.
+                    val parts = LibrarySection.entries.filter { it != LibrarySection.Account || signedIn is AccountStatus.SignedIn }
+                    PlaylistList(shown, query, sorting, padding, onOpenPlaylist, onNewPlaylist, onImportPlaylist) {
+                        item(key = "collections") { SubTitle(stringResource(R.string.library_collections)) }
+                        items(parts, key = { "part-${it.name}" }) { part -> CollectionRow(part, counts[part]) { onSection(part) } }
+                        item(key = "playlists") { SubTitle(stringResource(R.string.section_playlists)) }
+                    }
                 }
+                LibrarySection.Account -> AccountLibrary(account, query, padding, onOpenCollection, onSignIn)
                 LibrarySection.Favorites -> {
                     val songs by favorites.songs.collectAsStateWithLifecycle()
                     SavedSongs(songs, query, stringResource(R.string.favorites_empty), playback, now, padding, rememberSorting(preferences, SortedList.Favorites))
@@ -168,6 +189,20 @@ fun LibraryScreen(
                 LibrarySection.Downloads -> {
                     val songs by downloads.songs.collectAsStateWithLifecycle()
                     SavedSongs(songs, query, stringResource(R.string.downloads_empty), playback, now, padding, rememberSorting(preferences, SortedList.Downloads))
+                }
+                LibrarySection.Cached -> {
+                    LaunchedEffect(Unit) { autoLists.loadCached() }
+                    when (val songs = autoLists.cached.collectAsStateWithLifecycle().value) {
+                        null -> SkeletonRows()
+                        else -> SavedSongs(songs, query, stringResource(R.string.cached_empty), playback, now, padding)
+                    }
+                }
+                LibrarySection.Top -> {
+                    LaunchedEffect(Unit) { autoLists.loadTop() }
+                    when (val songs = autoLists.top.collectAsStateWithLifecycle().value) {
+                        null -> SkeletonRows()
+                        else -> SavedSongs(songs, query, stringResource(R.string.top_empty), playback, now, padding)
+                    }
                 }
                 LibrarySection.History -> {
                     val songs by history.recent.collectAsStateWithLifecycle()
@@ -180,33 +215,63 @@ fun LibraryScreen(
     }
 }
 
+private fun sectionLabel(section: LibrarySection): Int = when (section) {
+    LibrarySection.Account -> R.string.section_account
+    LibrarySection.Favorites -> R.string.section_favorites
+    LibrarySection.Downloads -> R.string.section_downloads
+    LibrarySection.Cached -> R.string.section_cached
+    LibrarySection.Top -> R.string.section_top
+    LibrarySection.History -> R.string.section_history
+    LibrarySection.Stats -> R.string.section_stats
+    LibrarySection.Device -> R.string.section_device
+}
+
+private fun sectionIcon(section: LibrarySection): Int = when (section) {
+    LibrarySection.Account -> Icons.account
+    LibrarySection.Favorites -> Icons.favorite
+    LibrarySection.Downloads -> Icons.downloadDone
+    LibrarySection.Cached -> Icons.cached
+    LibrarySection.Top -> Icons.top
+    LibrarySection.History -> Icons.history
+    LibrarySection.Stats -> Icons.stats
+    LibrarySection.Device -> Icons.phone
+}
+
+/** A heading over a group of rows on the library's first page. */
 @Composable
-private fun SectionChips(selected: LibrarySection, onSelect: (LibrarySection) -> Unit) {
+private fun SubTitle(text: String) {
+    val m = HihuTheme.metrics
+    Text(
+        text,
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = m.gapXl, end = m.gapLg, top = m.gapLg, bottom = m.gapXs),
+    )
+}
+
+/** A collection on the library's first page: its icon, its name, how many songs when known, and an arrow. */
+@Composable
+private fun CollectionRow(section: LibrarySection, count: Int?, onClick: () -> Unit) {
     val m = HihuTheme.metrics
     Row(
-        horizontalArrangement = Arrangement.spacedBy(m.gapSm),
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = m.gapLg, vertical = m.gapMd),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = m.gapXl, vertical = m.gapMd),
     ) {
-        LibrarySection.entries.forEach { section ->
-            val label = when (section) {
-                LibrarySection.Account -> R.string.section_account
-                LibrarySection.Playlists -> R.string.section_playlists
-                LibrarySection.Favorites -> R.string.section_favorites
-                LibrarySection.Downloads -> R.string.section_downloads
-                LibrarySection.History -> R.string.section_history
-                LibrarySection.Stats -> R.string.section_stats
-                LibrarySection.Device -> R.string.section_device
-            }
-            FilterChip(
-                selected = section == selected,
-                onClick = { onSelect(section) },
-                label = { Text(stringResource(label)) },
-                shape = RoundedCornerShape(m.radiusPill),
-            )
+        Icon(painterResource(sectionIcon(section)), contentDescription = null, Modifier.size(m.iconMd))
+        Text(
+            stringResource(sectionLabel(section)),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f).padding(start = m.gapLg),
+        )
+        if (count != null && count > 0) {
+            Text("$count", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Icon(
+            painterResource(Icons.chevronRight),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = m.gapSm).size(m.iconMd),
+        )
     }
 }
 
@@ -223,9 +288,12 @@ private fun PlaylistList(
     onOpen: (Long) -> Unit,
     onNew: () -> Unit,
     onImport: () -> Unit,
+    /** Rows above the playlists, such as the collections. */
+    above: LazyListScope.() -> Unit = {},
 ) {
     val m = HihuTheme.metrics
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
+        above()
         item(key = "new") { ActionRow(Icons.add, R.string.playlist_new, onNew) }
         item(key = "import") { ActionRow(Icons.link, R.string.import_title, onImport) }
         if (playlists.isNotEmpty()) {

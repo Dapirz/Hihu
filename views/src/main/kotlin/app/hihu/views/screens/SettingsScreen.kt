@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.clickable
 import app.hihu.state.Account
+import app.hihu.state.SoundEffects
+import app.hihu.views.chrome.EqualizerSheet
 import app.hihu.state.AccountStatus
 import app.hihu.views.shared.Artwork
 import app.hihu.state.Appearance
@@ -96,6 +98,7 @@ fun SettingsScreen(
     hidden: HiddenSongs,
     bugReport: BugReport,
     account: Account,
+    soundEffects: SoundEffects,
     onSignIn: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -270,6 +273,7 @@ fun SettingsScreen(
                     checked = stopOnClose,
                     onChange = preferences::setStopOnClose,
                 )
+                EqualizerRow(soundEffects)
             }
             SettingsCard(R.string.lyrics) {
                 Toggle(
@@ -679,6 +683,29 @@ private fun Swatches(selected: Palette, onSelect: (Palette) -> Unit) {
 }
 
 /** A setting that is on or off, with a line explaining it. The whole row toggles. */
+/** The equalizer, whether it is on, opening its sheet; left out on a phone without one. */
+@Composable
+private fun EqualizerRow(effects: SoundEffects) {
+    val m = HihuTheme.metrics
+    if (effects.info.collectAsStateWithLifecycle().value == null) return
+    val on by effects.on.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf(false) }
+    if (open) EqualizerSheet(effects, onDismiss = { open = false })
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable { open = true }
+            .padding(horizontal = m.gapLg, vertical = m.gapSm),
+    ) {
+        Text(stringResource(R.string.equalizer_title), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            stringResource(if (on) R.string.state_on else R.string.state_off),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @Composable
 private fun Toggle(title: Int, detail: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
     val m = HihuTheme.metrics

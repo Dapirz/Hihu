@@ -1,5 +1,6 @@
 package app.hihu.views.screens
 
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,7 +16,20 @@ import app.hihu.state.RecentSources
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import app.hihu.music.Mood
+import app.hihu.views.shared.ButtonLabel
+import java.time.LocalTime
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.painterResource
@@ -61,6 +75,9 @@ fun HomeScreen(
     onShuffle: (() -> Unit)? = null,
     /** Whether the songs for [onShuffle] are being fetched; the button spins meanwhile. */
     shuffling: Boolean = false,
+    /** YouTube Music's moods and genres, a chip each under the title; empty until they load. */
+    moods: List<Mood> = emptyList(),
+    onMood: (Mood) -> Unit = {},
 ) {
     val m = HihuTheme.metrics
     val personal by home.personal.collectAsStateWithLifecycle()
@@ -92,9 +109,19 @@ fun HomeScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            ScreenTitle(stringResource(R.string.brand), onSettings = onSettings, modifier = Modifier.padding(vertical = m.titleGap))
-            // Room at the end for the shuffle button, so it never sits on the last card.
-            LazyColumn(state = list, contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + m.fabSize + m.gapLg * 2)) {
+            // A short window keeps the list in sight: the shuffle sits up by the title as a plain
+            // button, and the moods, which Explore and Search show too, stay off.
+            ScreenTitle(
+                stringResource(greeting()),
+                onSettings = onSettings,
+                modifier = Modifier.padding(vertical = m.titleGap),
+                actions = { if (m.compact) onShuffle?.let { ShuffleIcon(shuffling, it) } },
+            )
+            LazyColumn(state = list, contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + m.gapLg)) {
+                if (!m.compact) {
+                    onShuffle?.let { shuffle -> item(key = "shuffle") { ShufflePill(shuffling, shuffle) } }
+                    if (moods.isNotEmpty()) item(key = "moods") { MoodChips(moods, onMood) }
+                }
                 if (recent.isNotEmpty() && recentAfter < 0) item(key = "recent-sources") { recentShelf() }
                 itemsIndexed(personal, key = { _, row -> row::class.simpleName.orEmpty() }) { index, row ->
                     val title = when (row) {
@@ -146,23 +173,69 @@ fun HomeScreen(
                 moreFooter(more)
             }
         }
-        // Above the mini player and the tabs, in the corner a thumb reaches.
-        onShuffle?.let { shuffle ->
-            val label = stringResource(R.string.home_shuffle)
-            FloatingActionButton(
-                onClick = shuffle,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = m.gapLg, bottom = contentPadding.calculateBottomPadding() + m.gapLg),
-            ) {
-                when (shuffling) {
-                    true -> CircularProgressIndicator(
-                        Modifier.size(m.iconMd).semantics { contentDescription = label },
-                        strokeWidth = m.spinnerStroke,
-                    )
-                    false -> Icon(painterResource(Icons.shuffle), label, Modifier.size(m.iconMd))
-                }
-            }
+    }
+}
+
+/** "Play something new", under the title: songs new to the user in a random order. It spins while they load. */
+@Composable
+private fun ShufflePill(shuffling: Boolean, onClick: () -> Unit) {
+    val m = HihuTheme.metrics
+    Button(
+        onClick = onClick,
+        enabled = !shuffling,
+        modifier = Modifier.padding(start = m.gapXl, end = m.gapXl, bottom = m.gapMd),
+    ) {
+        when (shuffling) {
+            true -> CircularProgressIndicator(Modifier.size(m.iconSm), strokeWidth = m.spinnerStroke)
+            false -> Icon(painterResource(Icons.shuffle), contentDescription = null, Modifier.size(m.iconSm))
+        }
+        ButtonLabel(stringResource(R.string.home_shuffle))
+    }
+}
+
+/** The shuffle of [ShufflePill] as a bare button by the title, for a short window. */
+@Composable
+private fun ShuffleIcon(shuffling: Boolean, onClick: () -> Unit) {
+    val m = HihuTheme.metrics
+    IconButton(onClick = onClick, enabled = !shuffling) {
+        when (shuffling) {
+            true -> CircularProgressIndicator(Modifier.size(m.iconSm), strokeWidth = m.spinnerStroke)
+            false -> Icon(painterResource(Icons.shuffle), stringResource(R.string.home_shuffle), Modifier.size(m.iconMd))
         }
     }
+}
+
+/** A row of chips for YouTube Music's moods and genres, each with its own colour; a tap opens it. */
+@Composable
+private fun MoodChips(moods: List<Mood>, onMood: (Mood) -> Unit) {
+    val m = HihuTheme.metrics
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = m.gapXl),
+        horizontalArrangement = Arrangement.spacedBy(m.gapSm),
+        modifier = Modifier.padding(bottom = m.gapMd),
+    ) {
+        items(moods.distinctBy { it.ref }, key = { it.ref }) { mood ->
+            AssistChip(
+                onClick = { onMood(mood) },
+                label = { Text(mood.title, maxLines = 1) },
+                leadingIcon = {
+                    Box(
+                        Modifier
+                            .size(m.moodDot)
+                            .clip(CircleShape)
+                            .background(mood.color?.let { Color(it.toInt()) } ?: MaterialTheme.colorScheme.primary),
+                    )
+                },
+                shape = RoundedCornerShape(m.radiusPill),
+            )
+        }
+    }
+}
+
+/** A greeting for the time of day, which Home shows as its title. */
+private fun greeting(): Int = when (LocalTime.now().hour) {
+    in 4..10 -> R.string.greeting_morning
+    in 11..14 -> R.string.greeting_afternoon
+    in 15..18 -> R.string.greeting_evening
+    else -> R.string.greeting_night
 }

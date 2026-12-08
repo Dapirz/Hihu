@@ -1,6 +1,20 @@
 package app.hihu.views.screens
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import app.hihu.state.SleepTimer
+import app.hihu.state.SoundEffects
+import app.hihu.views.chrome.SleepSheet
+import app.hihu.views.chrome.EqualizerSheet
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.material3.DropdownMenu
@@ -89,6 +103,7 @@ import app.hihu.views.chrome.LocalSongActions
 import app.hihu.views.chrome.MenuItem
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.hihu.views.shared.Artwork
+import app.hihu.views.shared.fadeToBottom
 import app.hihu.views.shared.nowPlayingCover
 import app.hihu.views.shared.formatDuration
 import app.hihu.views.shared.rememberCoverColors
@@ -105,11 +120,17 @@ fun PlayerScreen(
     lyrics: SongLyrics,
     preferences: Preferences,
     streamQuality: StreamQuality,
+    sleepTimer: SleepTimer,
+    soundEffects: SoundEffects,
     onClose: () -> Unit,
     onQueue: () -> Unit,
 ) {
     val m = HihuTheme.metrics
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var sleeping by rememberSaveable { mutableStateOf(false) }
+    var equalizing by rememberSaveable { mutableStateOf(false) }
+    if (sleeping) SleepSheet(sleepTimer, onDismiss = { sleeping = false })
+    if (equalizing) EqualizerSheet(soundEffects, onDismiss = { equalizing = false })
     val colors = rememberCoverColors(now.artworkUri)
     DarkSystemBars()
     // The version switch shows here, so the playing track's other version is looked up meanwhile.
@@ -144,9 +165,81 @@ fun PlayerScreen(
             }
         }
     }
+    val sleepOn = sleepTimer.endsAt.collectAsStateWithLifecycle().value != null || sleepTimer.atEndOfSong.collectAsStateWithLifecycle().value
+    val hasEqualizer = soundEffects.info.collectAsStateWithLifecycle().value != null
+    val equalizerOn by soundEffects.on.collectAsStateWithLifecycle()
+
+    // The buttons along the top: close, then the video switch and the menu.
+    val topBar: @Composable (Boolean) -> Unit = { floating ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TopButton(floating, colors) {
+                IconButton(onClick = onClose) {
+                    Icon(painterResource(Icons.collapse), stringResource(R.string.close_player), Modifier.size(m.iconLg))
+                }
+            }
+            Box(Modifier.weight(1f))
+            if (now.versions != null) TopButton(floating, colors) { VersionButton(now, playback) }
+            // A short window has no room for a row under the controls; its buttons stay up here.
+            if (m.compact) {
+                if (!now.live) LyricsButton(showLyrics, colors) { showLyrics = !showLyrics }
+                QueueButton(onQueue)
+                ToolButton(Icons.sleep, R.string.sleep_title, sleepOn, colors) { sleeping = true }
+                if (hasEqualizer && !now.live) ToolButton(Icons.equalizer, R.string.equalizer_title, equalizerOn, colors) { equalizing = true }
+            }
+            TopButton(floating, colors, Modifier.padding(start = m.gapSm)) { SongMenu(now, preferences) }
+        }
+    }
+    // The lyrics, when they show, or the cover at [side], which a sideways swipe skips.
+    val stage: @Composable (Modifier, Dp, Dp, Alignment) -> Unit = { modifier, side, radius, align ->
+        // A broadcast has no lyrics to follow.
+        when (showLyrics && !now.live) {
+            true -> Box(modifier) { LyricsPane(lyrics, preferences, now, colors, onSeek = playback::seekTo) }
+            false -> Box(modifier, contentAlignment = align) {
+                SwipeToSkip(now, playback) { Artwork(now.artworkUri, side, Modifier.nowPlayingCover(), radius = radius) }
+            }
+        }
+    }
+    val controls: @Composable () -> Unit = {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(top = if (m.compact) m.gapSm else m.gapLg),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    now.title,
+                    style = when (m.compact) {
+                        true -> MaterialTheme.typography.titleMedium
+                        false -> MaterialTheme.typography.headlineSmall
+                    },
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                ArtistName(now, colors)
+            }
+            FavoriteButton(now, colors)
+        }
+        when (now.live) {
+            true -> LiveLabel(colors)
+            false -> SeekBar(now, streamQuality, colors, onSeek = playback::seekTo)
+        }
+        Transport(now, playback, colors)
+        if (!m.compact) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = m.gapLg),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!now.live) LyricsButton(showLyrics, colors) { showLyrics = !showLyrics }
+                QueueButton(onQueue)
+                ToolButton(Icons.sleep, R.string.sleep_title, sleepOn, colors) { sleeping = true }
+                if (hasEqualizer && !now.live) ToolButton(Icons.equalizer, R.string.equalizer_title, equalizerOn, colors) { equalizing = true }
+            }
+        }
+    }
 
     CompositionLocalProvider(LocalContentColor provides colors.content) {
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { translationY = pulled.coerceAtLeast(0f) * PULL_FOLLOW }
@@ -161,87 +254,100 @@ fun PlayerScreen(
                         },
                         onDragCancel = { pulled = 0f },
                     ) { _, dy -> pulled += dy }
-                }
-                .systemBarsPadding()
-                .padding(horizontal = m.gapXl),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                },
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) {
-                    Icon(painterResource(Icons.collapse), stringResource(R.string.close_player), Modifier.size(m.iconLg))
-                }
-                Box(Modifier.weight(1f))
-                VersionButton(now, playback)
-                // A short window has no room for a row under the controls; lyrics and queue stay up here.
-                if (m.compact) {
-                    if (!now.live) LyricsButton(showLyrics, colors) { showLyrics = !showLyrics }
-                    QueueButton(onQueue)
-                }
-                SongMenu(now, preferences)
-            }
-            // Wider than tall, a phone on its side or a tablet: the cover beside the controls.
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val stage: @Composable (Modifier) -> Unit = { modifier ->
-                    BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        // A broadcast has no lyrics to follow.
-                        when (showLyrics && !now.live) {
-                            true -> LyricsPane(lyrics, preferences, now, colors, onSeek = playback::seekTo)
-                            false -> {
-                                val side = minOf(maxWidth, maxHeight, m.playerArtworkMax)
-                                SwipeToSkip(now, playback) { Artwork(now.artworkUri, side, Modifier.nowPlayingCover(), radius = m.radiusLg) }
+            val wide = maxWidth > maxHeight && maxWidth >= m.twoColumnMin
+            when (wide || m.compact) {
+                // Wider than tall, a phone on its side or a tablet, or a short window: the cover
+                // sits inside the margins, beside the controls when there is room.
+                true -> Column(
+                    Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = m.gapXl),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    topBar(false)
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        val halfSide = minOf(maxWidth / 2, maxHeight, m.playerArtworkMax)
+                        when (wide) {
+                            true -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                                stage(Modifier.weight(1f).fillMaxHeight(), halfSide, m.radiusLg, Alignment.Center)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.weight(1f).fillMaxHeight().padding(start = m.gapXl),
+                                ) { controls() }
+                            }
+                            // The cover gets what the controls leave, so it is sized from that room
+                            // and never cut.
+                            false -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                                    val fit = minOf(maxWidth, maxHeight, m.playerArtworkMax)
+                                    stage(Modifier.fillMaxSize(), fit, m.radiusLg, Alignment.Center)
+                                }
+                                controls()
                             }
                         }
                     }
                 }
-                val controls: @Composable () -> Unit = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(top = if (m.compact) m.gapSm else m.gapXl),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                now.title,
-                                style = when (m.compact) {
-                                    true -> MaterialTheme.typography.titleMedium
-                                    false -> MaterialTheme.typography.headlineSmall
-                                },
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                // Upright: the cover fills the width from the very top and fades into the colours
+                // below, with the top buttons floating on it.
+                false -> {
+                    val cover = maxWidth
+                    // The cover's box is never taller than the cover, so the fade ends where the cover
+                    // does; the room left over goes between it and the controls.
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                        when (showLyrics && !now.live) {
+                            true -> stage(
+                                Modifier.weight(1f).fillMaxWidth().statusBarsPadding().padding(top = m.playerTopButton + m.gapSm, start = m.gapXl, end = m.gapXl),
+                                cover,
+                                m.none,
+                                Alignment.TopCenter,
                             )
-                            ArtistName(now, colors)
+                            false -> stage(
+                                Modifier
+                                    .weight(1f, fill = false)
+                                    .heightIn(max = cover)
+                                    .fillMaxWidth()
+                                    .clipToBounds()
+                                    .fadeToBottom(),
+                                cover,
+                                m.none,
+                                Alignment.TopCenter,
+                            )
                         }
-                        FavoriteButton(now)
+                        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = m.gapXl)) { controls() }
                     }
-                    when (now.live) {
-                        true -> LiveLabel(colors)
-                        false -> SeekBar(now, streamQuality, colors, onSeek = playback::seekTo)
-                    }
-                    Transport(now, playback, colors)
-                    if (!m.compact) {
-                        Row(Modifier.fillMaxWidth().padding(bottom = m.gapLg), verticalAlignment = Alignment.CenterVertically) {
-                            if (!now.live) LyricsButton(showLyrics, colors) { showLyrics = !showLyrics }
-                            Box(Modifier.weight(1f))
-                            QueueButton(onQueue)
-                        }
-                    }
-                }
-                when (maxWidth > maxHeight && maxWidth >= m.twoColumnMin) {
-                    true -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                        stage(Modifier.weight(1f).fillMaxHeight())
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.weight(1f).fillMaxHeight().padding(start = m.gapXl),
-                        ) { controls() }
-                    }
-                    false -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        stage(Modifier.weight(1f))
-                        controls()
-                    }
+                    Box(Modifier.statusBarsPadding().padding(horizontal = m.gapLg, vertical = m.gapSm)) { topBar(true) }
                 }
             }
         }
+    }
+}
+
+/** A top button of the player; over the cover it sits on a dim circle, so it shows on any picture. */
+@Composable
+private fun TopButton(floating: Boolean, colors: CoverColors, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val m = HihuTheme.metrics
+    when (floating) {
+        true -> Box(
+            modifier.size(m.playerTopButton).clip(CircleShape).background(colors.base.copy(alpha = TOP_BUTTON_ALPHA)),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+        false -> Box(modifier) { content() }
+    }
+}
+
+/** A button in the row under the controls, lit while what it opens is on. */
+@Composable
+private fun ToolButton(icon: Int, label: Int, on: Boolean, colors: CoverColors, onClick: () -> Unit) {
+    val m = HihuTheme.metrics
+    val state = stringResource(if (on) R.string.state_on else R.string.state_off)
+    IconButton(onClick = onClick, modifier = Modifier.semantics { stateDescription = state }) {
+        Icon(
+            painterResource(icon),
+            stringResource(label),
+            tint = if (on) colors.content else colors.contentMuted,
+            modifier = Modifier.size(m.iconMd),
+        )
     }
 }
 
@@ -437,7 +543,12 @@ private fun Transport(now: NowPlaying, playback: Playback, colors: CoverColors) 
         IconButton(onClick = playback::previous, enabled = now.hasPrevious, colors = toggled) {
             Icon(painterResource(Icons.previous), stringResource(R.string.previous), Modifier.size(if (m.compact) m.iconLg else m.iconXl))
         }
-        IconButton(onClick = playback::toggle, colors = toggled, modifier = Modifier.size(m.playButton)) {
+        // Play is the one filled button, in the cover's text colour, so the thumb finds it at once.
+        FilledIconButton(
+            onClick = playback::toggle,
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.content, contentColor = colors.base),
+            modifier = Modifier.size(m.playButton),
+        ) {
             val (icon, label) = when (now.showsPause) {
                 true -> Icons.pause to R.string.pause
                 false -> Icons.play to R.string.play
@@ -607,7 +718,7 @@ private fun VersionButton(now: NowPlaying, playback: Playback) {
 
 /** A heart that adds the playing song to the favourites, filled when it is one already. */
 @Composable
-private fun FavoriteButton(now: NowPlaying) {
+private fun FavoriteButton(now: NowPlaying, colors: CoverColors) {
     val m = HihuTheme.metrics
     val actions = LocalSongActions.current
     val favorites by actions.favorites.ids.collectAsStateWithLifecycle()
@@ -615,9 +726,13 @@ private fun FavoriteButton(now: NowPlaying) {
     val isFavorite = song.id in favorites
     val on = stringResource(R.string.state_on)
     val off = stringResource(R.string.state_off)
-    IconButton(
+    FilledIconButton(
         onClick = { actions.favorites.toggle(song) },
-        modifier = Modifier.semantics { stateDescription = if (isFavorite) on else off },
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = colors.content.copy(alpha = ROUND_BUTTON_ALPHA),
+            contentColor = colors.content,
+        ),
+        modifier = Modifier.size(m.roundButton).semantics { stateDescription = if (isFavorite) on else off },
     ) {
         Icon(
             painterResource(if (isFavorite) Icons.favorite else Icons.favoriteBorder),
@@ -628,3 +743,9 @@ private fun FavoriteButton(now: NowPlaying) {
 }
 
 private const val PULL_FOLLOW = 0.5f
+
+/** How dim the circle under a button over the cover is. */
+private const val TOP_BUTTON_ALPHA = 0.45f
+
+/** How strongly a round tonal button shows the cover's text colour behind its icon. */
+private const val ROUND_BUTTON_ALPHA = 0.16f

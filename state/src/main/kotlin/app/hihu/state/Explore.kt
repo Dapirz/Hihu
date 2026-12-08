@@ -44,6 +44,11 @@ class Explore(
         if (_page.value.feed == null && !_page.value.loading) loadFeed()
     }
 
+    /** Loads only the feed, for its moods, unless it already has; the chart waits for the tab. */
+    fun openFeed() {
+        if (_page.value.feed == null && !_page.value.loading) loadFeed()
+    }
+
     /** Loads both again. */
     fun refresh() {
         loadChart()

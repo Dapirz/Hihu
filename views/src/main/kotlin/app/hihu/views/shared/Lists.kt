@@ -227,6 +227,8 @@ private fun SwipeToRemove(enabled: Boolean, onRemove: () -> Unit, content: @Comp
             if (enabled) customActions = listOf(CustomAccessibilityAction(label) { onRemove(); true })
         },
         backgroundContent = {
+            // Nothing behind a row at rest, so whatever the page draws there shows through.
+            if (state.dismissDirection == SwipeToDismissBoxValue.Settled) return@SwipeToDismissBox
             val alignment = when (state.dismissDirection) {
                 SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
                 else -> Alignment.CenterEnd
@@ -245,7 +247,9 @@ private fun SwipeToRemove(enabled: Boolean, onRemove: () -> Unit, content: @Comp
             settle.launch { state.snapTo(SwipeToDismissBoxValue.Settled) }
         },
     ) {
-        Box(Modifier.background(MaterialTheme.colorScheme.surface)) { content() }
+        // Solid only while it moves, to cover the red strip; at rest the page's own colour shows.
+        val moving = state.dismissDirection != SwipeToDismissBoxValue.Settled
+        Box(Modifier.background(if (moving) MaterialTheme.colorScheme.surface else Color.Transparent)) { content() }
     }
 }
 

@@ -44,7 +44,10 @@ import app.hihu.views.R
 import app.hihu.views.shared.ButtonLabel
 import app.hihu.views.shared.HeaderButtons
 import app.hihu.views.chrome.CommonSongItems
-import app.hihu.views.shared.Artwork
+import app.hihu.views.shared.CoverHeader
+import app.hihu.views.shared.FloatingIconButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import app.hihu.views.shared.Message
 import app.hihu.views.shared.SongList
 import app.hihu.views.shared.collectionSubtitle
@@ -92,19 +95,17 @@ fun CollectionScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = m.gapXs)) {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(Icons.back), stringResource(R.string.back), Modifier.size(m.iconMd))
-            }
-        }
+    // The cover runs under the status bar; the back button floats over it.
+    Box(Modifier.fillMaxSize()) {
         when {
             songs.loading -> Column {
                 Header(open, songs = emptyList(), total = null, play = play, onRadio = artistRadio, radioLoading = radioLoading)
                 SkeletonRows()
             }
-            songs.failed -> Message(stringResource(R.string.collection_failed), stringResource(R.string.retry), open::retry)
-            songs.items.isEmpty() -> Message(stringResource(R.string.collection_empty))
+            songs.failed -> Box(Modifier.statusBarsPadding()) {
+                Message(stringResource(R.string.collection_failed), stringResource(R.string.retry), open::retry)
+            }
+            songs.items.isEmpty() -> Box(Modifier.statusBarsPadding()) { Message(stringResource(R.string.collection_empty)) }
             else -> SongList(
                 songs = songs.items,
                 playingId = now.songId,
@@ -116,6 +117,12 @@ fun CollectionScreen(
                 menu = { song, _, dismiss -> CommonSongItems(song, dismiss) },
             )
         }
+        FloatingIconButton(
+            Icons.back,
+            stringResource(R.string.back),
+            Modifier.statusBarsPadding().padding(horizontal = m.gapLg, vertical = m.gapSm),
+            onClick = onBack,
+        )
     }
 }
 
@@ -136,58 +143,36 @@ private fun Header(
         CollectionKind.Album, CollectionKind.Playlist -> open.collection.copy(count = total ?: open.collection.count)
         CollectionKind.Artist -> open.collection
     }
-    val radius = when (collection.kind) {
-        CollectionKind.Album, CollectionKind.Playlist -> m.radiusLg
-        CollectionKind.Artist -> m.collectionArtwork / 2
-    }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = m.gapXl, vertical = m.gapLg),
-    ) {
-        Artwork(collection.artworkUri, m.collectionArtwork, radius = radius)
-        Text(
-            collection.title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = m.gapLg),
-        )
-        collectionSubtitle(collection)?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = m.gapXs),
-            )
+    val playLabel = stringResource(R.string.play_all)
+    val shuffleLabel = stringResource(R.string.shuffle)
+    CoverHeader(collection.artworkUri, collection.title, collectionSubtitle(collection)) {
+        FilledIconButton(
+            onClick = { play(songs, null, false) },
+            enabled = songs.isNotEmpty() && !gathering,
+            modifier = Modifier.size(m.roundButtonLg),
+        ) {
+            when (gathering) {
+                true -> CircularProgressIndicator(Modifier.size(m.iconMd), strokeWidth = m.spinnerStroke)
+                false -> Icon(painterResource(Icons.play), playLabel, Modifier.size(m.iconLg))
+            }
         }
-        HeaderButtons(Modifier.padding(top = m.gapLg)) {
-            Button(onClick = { play(songs, null, false) }, enabled = songs.isNotEmpty() && !gathering) {
-                when (gathering) {
-                    true -> CircularProgressIndicator(Modifier.size(m.iconSm), strokeWidth = m.spinnerStroke)
-                    false -> Icon(painterResource(Icons.play), contentDescription = null, Modifier.size(m.iconSm))
-                }
-                ButtonLabel(stringResource(R.string.play_all))
-            }
-            FilledTonalButton(onClick = { play(songs, null, true) }, enabled = songs.isNotEmpty() && !gathering) {
-                Icon(painterResource(Icons.shuffle), contentDescription = null, Modifier.size(m.iconSm))
-                ButtonLabel(stringResource(R.string.shuffle))
-            }
-            if (onRadio != null) {
-                val label = stringResource(R.string.artist_radio_label)
-                // The radio's first page takes a moment; a spinner in place of the icon shows it is coming.
-                FilledTonalButton(
-                    onClick = onRadio,
-                    enabled = !radioLoading,
-                    modifier = Modifier.semantics { contentDescription = label },
-                ) {
-                    when (radioLoading) {
-                        true -> CircularProgressIndicator(Modifier.size(m.iconSm), strokeWidth = m.spinnerStroke)
-                        false -> Icon(painterResource(Icons.radio), contentDescription = null, Modifier.size(m.iconSm))
-                    }
-                    ButtonLabel(stringResource(R.string.artist_radio))
+        FilledTonalIconButton(
+            onClick = { play(songs, null, true) },
+            enabled = songs.isNotEmpty() && !gathering,
+            modifier = Modifier.size(m.roundButton),
+        ) {
+            Icon(painterResource(Icons.shuffle), shuffleLabel, Modifier.size(m.iconMd))
+        }
+        if (onRadio != null) {
+            val label = stringResource(R.string.artist_radio_label)
+            // The radio's first page takes a moment; a spinner in place of the icon shows it is coming.
+            FilledTonalIconButton(onClick = onRadio, enabled = !radioLoading, modifier = Modifier.size(m.roundButton)) {
+                when (radioLoading) {
+                    true -> CircularProgressIndicator(
+                        Modifier.size(m.iconSm).semantics { contentDescription = label },
+                        strokeWidth = m.spinnerStroke,
+                    )
+                    false -> Icon(painterResource(Icons.radio), label, Modifier.size(m.iconMd))
                 }
             }
         }

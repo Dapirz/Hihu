@@ -34,7 +34,7 @@ data class Metrics(
     val roundButton: Dp = 48.dp,
     /** Material's floating action button, which Home's list leaves room for at its end. */
     val fabSize: Dp = 56.dp,
-    val playButton: Dp = 76.dp,
+    val playButton: Dp = 84.dp,
     val divider: Dp = 1.dp,
     val seekTrack: Dp = 4.dp,
     /** The seek bar's track while its thumb is held. */
@@ -64,6 +64,8 @@ data class Metrics(
     val moodWidth: Dp = 168.dp,
     val moodHeight: Dp = 52.dp,
     val moodStripe: Dp = 6.dp,
+    /** The colour dot on a mood chip. */
+    val moodDot: Dp = 10.dp,
     /** How much of the screen's width a column of a song shelf takes; the next one peeks in. */
     val shelfColumnShare: Float = 0.86f,
     /** The play icon's size as a share of its round button. */
@@ -73,19 +75,36 @@ data class Metrics(
     /** A colour circle in the theme picker. */
     val swatch: Dp = 48.dp,
     val swatchRing: Dp = 3.dp,
+    /** The floating tab bar's height, and the shadow under it. */
+    val navBarHeight: Dp = 64.dp,
+    val navShadow: Dp = 6.dp,
+    /** How far down the theme's colour washes the top of a tab. */
+    val headerGlow: Dp = 280.dp,
+    /** How tall an album, artist or playlist page's cover is at most, and the shade under the status bar on it. */
+    val collectionHeader: Dp = 340.dp,
+    val headerScrim: Dp = 120.dp,
+    /** The play button of a page's header. */
+    val roundButtonLg: Dp = 56.dp,
+    /** The round buttons floating over the player's cover. */
+    val playerTopButton: Dp = 44.dp,
+    /** The frequency and level beside each slider of the equalizer. */
+    val eqLabel: Dp = 64.dp,
 )
 
 internal val LocalMetrics = staticCompositionLocalOf { Metrics() }
 
 /**
  * The sizes for a window too short for the usual ones, like Samsung's pop-up view over a game:
- * a slimmer mini player, a smaller play button and less room around titles.
+ * a slimmer mini player, a smaller play button, a shorter page header and less room around titles.
  */
 val CompactMetrics = Metrics(
     miniHeight = 52.dp,
     miniArtwork = 36.dp,
     playButton = 56.dp,
     titleGap = 4.dp,
+    collectionHeader = 200.dp,
+    headerGlow = 160.dp,
+    roundButtonLg = 48.dp,
     compact = true,
 )
 

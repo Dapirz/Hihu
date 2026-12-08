@@ -27,17 +27,23 @@ Early. What works today:
 - live broadcasts, like 24/7 lofi radios, play too, as sound only, marked LIVE in place of a
   length; they cannot be downloaded
 - browse the music files on your phone, and play or shuffle all of them
-- mini player and full-screen player tinted by the cover, with seek, shuffle and repeat; swipe
-  either to change songs, pull the player down to close it, and turn the phone on its side for
-  the cover beside the controls; a title too long for the mini player runs across it while the
-  song plays
+- mini player and full-screen player tinted by the cover, with seek, shuffle and repeat; the
+  player shows the cover across the whole width, fading into the controls. Swipe either to
+  change songs, pull the player down to close it, and turn the phone on its side for the cover
+  beside the controls; a title too long for the mini player runs across it while the song plays.
+  The tabs sit on a floating bar
+- a sleep timer that pauses the music after 15 to 60 minutes or at the end of the song, and the
+  phone's own equalizer with its presets and a slider per band
 - a stream that drops is tried again by itself, and waits for the network when the phone is
   offline
+- a library of collections: favourites, downloads, the songs kept from streaming (they play
+  without internet), your top 50 of the last 90 days, the files on your phone, history and
+  statistics, with your playlists below
 - favourites, your own playlists, play history, and a queue you can reorder that is still
   there after the app is closed; save the queue as a playlist, or clear what was played or what
   is coming up. A song added that is already queued moves rather than coming twice, and a song
   can be taken out of the history
-- a shuffle button on Home plays songs new to you in a random order, from the radios of a few
+- a "Play something new" button on Home plays songs new to you in a random order, from the radios of a few
   songs you hearted or played, leaving out what you already know
 - hide a song you don't want to hear, or every song by an artist: they leave the queue and stay
   out of radios and Home
@@ -58,7 +64,8 @@ Early. What works today:
   played lately, on repeat, forgotten
   favourites, similar to the artist you play most, new releases from the artists you play) and YouTube Music's home shelves, no account needed
 - an Explore tab like YouTube Music's: moods and genres, new albums and music videos, and
-  what is trending in your country, from YouTube Music's charts
+  what is trending in your country, from YouTube Music's charts. The moods also sit as chips
+  on Home and under your past searches
 - download songs from YouTube Music and play them with no connection, in a quality of their
   own; optionally, every song you heart is downloaded, over Wi-Fi only or on mobile data too.
   Downloads stay inside Hihu and are listed in the library and in settings. A downloaded song
