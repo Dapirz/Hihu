@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -105,26 +106,30 @@ fun MiniPlayer(
             ) {
                 Artwork(now.artworkUri, m.miniArtwork, Modifier.nowPlayingCover(), radius = m.miniArtwork / 2)
                 Column(modifier = Modifier.weight(1f).padding(horizontal = m.gapMd)) {
-                    // A title too long for the bar runs across it while the song plays, with a
-                    // rest between passes; paused, it stands still, cut off at the end.
-                    Text(
-                        now.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = when (now.isPlaying) {
-                            true -> TextOverflow.Clip
-                            false -> TextOverflow.Ellipsis
-                        },
-                        modifier = when (now.isPlaying) {
-                            true -> Modifier.basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                initialDelayMillis = MARQUEE_DELAY_MS,
-                                repeatDelayMillis = MARQUEE_DELAY_MS,
-                            )
-                            false -> Modifier
-                        },
-                    )
+                    // A title too long for the bar runs across it a few times while the song plays,
+                    // with a rest between passes, then stands still: a title running all the time
+                    // redraws the screen at its full rate. Paused, it stands still, cut off at the end.
+                    // Keyed by the title, so the next song runs again.
+                    key(now.title) {
+                        Text(
+                            now.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = when (now.isPlaying) {
+                                true -> TextOverflow.Clip
+                                false -> TextOverflow.Ellipsis
+                            },
+                            modifier = when (now.isPlaying) {
+                                true -> Modifier.basicMarquee(
+                                    iterations = MARQUEE_PASSES,
+                                    initialDelayMillis = MARQUEE_DELAY_MS,
+                                    repeatDelayMillis = MARQUEE_DELAY_MS,
+                                )
+                                false -> Modifier
+                            },
+                        )
+                    }
                     Text(
                         now.artist ?: stringResource(R.string.unknown_artist),
                         style = MaterialTheme.typography.bodySmall,
@@ -179,3 +184,6 @@ private const val TRACK_ALPHA = 0.3f
 
 /** How long a long title rests before it runs, and between runs. */
 private const val MARQUEE_DELAY_MS = 3_000
+
+/** How many times a long title runs across the bar for each song. */
+private const val MARQUEE_PASSES = 2
