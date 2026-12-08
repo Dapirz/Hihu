@@ -7,11 +7,12 @@ Decoding is handed to the audio DSP when the phone supports it (except while the
 on), so playback with the screen off costs less battery.
 
 <p>
-  <img src="docs/screenshots/home.png" width="19%" alt="Home">
-  <img src="docs/screenshots/player.png" width="19%" alt="Player">
-  <img src="docs/screenshots/artist.png" width="19%" alt="Artist">
-  <img src="docs/screenshots/queue.png" width="19%" alt="Queue">
-  <img src="docs/screenshots/explore.png" width="19%" alt="Explore">
+  <img src="docs/screenshots/home.png" width="16%" alt="Home">
+  <img src="docs/screenshots/player.png" width="16%" alt="Player">
+  <img src="docs/screenshots/lyrics.png" width="16%" alt="Synced lyrics">
+  <img src="docs/screenshots/artist.png" width="16%" alt="Artist">
+  <img src="docs/screenshots/queue.png" width="16%" alt="Queue">
+  <img src="docs/screenshots/explore.png" width="16%" alt="Explore">
 </p>
 
 ## Status
