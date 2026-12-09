@@ -205,7 +205,7 @@ class PlaybackService : MediaSessionService() {
                 app.state.preferences.speed,
                 app.state.preferences.semitones,
                 app.state.playback.state.map { it.live }.distinctUntilChanged(),
-                app.state.preferences.equalizerOn,
+                app.state.soundEffects.on,
                 app.state.preferences.crossfadeSeconds.map { it > 0 }.distinctUntilChanged(),
                 ::Tuning,
             ).collect { (wantedSpeed, wantedSemitones, live, equalized, crossfading) ->

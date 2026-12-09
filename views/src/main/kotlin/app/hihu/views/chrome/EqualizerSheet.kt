@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.hihu.state.AudioOutput
 import app.hihu.state.CUSTOM_PRESET
 import app.hihu.state.SoundEffects
 import app.hihu.ui.HihuTheme
@@ -45,6 +46,7 @@ fun EqualizerSheet(effects: SoundEffects, onDismiss: () -> Unit) {
     val on by effects.on.collectAsStateWithLifecycle()
     val preset by effects.preset.collectAsStateWithLifecycle()
     val custom by effects.customLevels.collectAsStateWithLifecycle()
+    val output by effects.output.collectAsStateWithLifecycle()
     val eq = info ?: return
     val levels = effects.levels(eq, preset, custom)
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -60,6 +62,11 @@ fun EqualizerSheet(effects: SoundEffects, onDismiss: () -> Unit) {
                 val label = stringResource(R.string.equalizer_title)
                 Switch(checked = on, onCheckedChange = effects::setOn, modifier = Modifier.semantics { contentDescription = label })
             }
+            Text(
+                outputLine(output),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(bottom = m.gapXs),
+            )
             Text(
                 stringResource(R.string.equalizer_note),
                 style = MaterialTheme.typography.bodySmall,
@@ -101,6 +108,18 @@ fun EqualizerSheet(effects: SoundEffects, onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Which output the settings shown are for, by its own name when it is a Bluetooth device. */
+@Composable
+private fun outputLine(output: AudioOutput): String = when (output.kind) {
+    AudioOutput.Kind.Speaker -> stringResource(R.string.equalizer_for_speaker)
+    AudioOutput.Kind.Wired -> stringResource(R.string.equalizer_for_wired)
+    AudioOutput.Kind.Usb -> stringResource(R.string.equalizer_for_usb)
+    AudioOutput.Kind.Bluetooth -> when (val name = output.name) {
+        null -> stringResource(R.string.equalizer_for_bluetooth)
+        else -> stringResource(R.string.equalizer_for_named, name)
     }
 }
 

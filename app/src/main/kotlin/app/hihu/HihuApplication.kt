@@ -198,7 +198,7 @@ class HihuApplication : Application() {
             preferences = preferences,
             account = account,
             sleepTimer = SleepTimer(playback, scope),
-            soundEffects = SoundEffects(preferences, probe = { probeEqualizer() }, scope = scope),
+            soundEffects = SoundEffects(preferences, probe = { probeEqualizer() }, output = AudioOutputs(this).current, scope = scope),
             autoLists = AutoLists(store, offline, hidden.rule, scope),
         )
         followAccount(account)

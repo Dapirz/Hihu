@@ -83,7 +83,8 @@ class Preferences(context: Context) {
     /**
      * The phone's equalizer on the music: off by default. [equalizerPreset] is one of the phone's
      * presets by number, or [CUSTOM_PRESET] for the levels in [equalizerLevels], one per band in
-     * millibels. The player reads all three as it plays.
+     * millibels. These are the choices from before each output kept its own, which an output not
+     * set yet starts from; [equalizerProfile] holds each output's.
      */
     private val _equalizerOn = MutableStateFlow(prefs.getBoolean(KEY_EQ_ON, false))
     val equalizerOn: StateFlow<Boolean> = _equalizerOn.asStateFlow()
@@ -94,20 +95,11 @@ class Preferences(context: Context) {
     )
     val equalizerLevels: StateFlow<List<Int>> = _equalizerLevels.asStateFlow()
 
-    fun setEqualizerOn(value: Boolean) {
-        _equalizerOn.value = value
-        prefs.edit().putBoolean(KEY_EQ_ON, value).apply()
-    }
+    /** The equalizer kept for the output under [key], as SoundEffects wrote it, or null when not set. */
+    fun equalizerProfile(key: String): String? = prefs.getString(KEY_EQ_PROFILE + key, null)
 
-    fun setEqualizerPreset(value: Int) {
-        _equalizerPreset.value = value
-        prefs.edit().putInt(KEY_EQ_PRESET, value).apply()
-    }
-
-    fun setEqualizerLevels(value: List<Int>) {
-        _equalizerLevels.value = value
-        _equalizerPreset.value = CUSTOM_PRESET
-        prefs.edit().putString(KEY_EQ_LEVELS, value.joinToString(",")).putInt(KEY_EQ_PRESET, CUSTOM_PRESET).apply()
+    fun setEqualizerProfile(key: String, value: String) {
+        prefs.edit().putString(KEY_EQ_PROFILE + key, value).apply()
     }
 
     /**
@@ -366,6 +358,7 @@ class Preferences(context: Context) {
         const val KEY_EQ_ON = "equalizer_on"
         const val KEY_EQ_PRESET = "equalizer_preset"
         const val KEY_EQ_LEVELS = "equalizer_levels"
+        const val KEY_EQ_PROFILE = "equalizer_for_"
         const val NORMAL_SPEED = 1f
         const val KEY_LYRICS_LATIN = "lyrics_latin"
         const val KEY_LYRICS_AWAKE = "lyrics_awake"

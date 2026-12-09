@@ -9,7 +9,8 @@ Media3. GPL-3.0-or-later. The module layout and rules follow Sonora's crate layo
 ```
 app/            composition root: Application, MainActivity, PlaybackService (ExoPlayer + MediaSession),
                 Offline (Media3 downloads and the cache the player reads through), HihuDownloadService,
-                Normalizer (the player's volume per song, from each song's loudness, kept on the device)
+                Normalizer (the player's volume per song, from each song's loudness, kept on the device),
+                AudioOutputs (where the music comes out now, for the equalizer kept per output)
 views/          screens/, shells/ (HihuRoot), chrome/ (mini player), shared/ (Artwork, SongList, Message)
 state/          app-wide state holders and all async work: Playback, Library, Search, Collections, Pager,
                 SearchHistory, PlaylistImport, Home, RecentSources (the albums and playlists played from lately), Explore,

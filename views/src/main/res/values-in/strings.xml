@@ -363,6 +363,11 @@
     <string name="equalizer_title">Equalizer</string>
     <string name="equalizer_custom">Kustom</string>
     <string name="equalizer_note">Memakai equalizer bawaan HP. Selama aktif, baterai terpakai sedikit lebih banyak.</string>
+    <string name="equalizer_for_speaker">Untuk speaker HP. Tiap speaker dan headset menyimpan setelannya sendiri.</string>
+    <string name="equalizer_for_wired">Untuk headphone kabel. Tiap speaker dan headset menyimpan setelannya sendiri.</string>
+    <string name="equalizer_for_usb">Untuk audio USB. Tiap speaker dan headset menyimpan setelannya sendiri.</string>
+    <string name="equalizer_for_bluetooth">Untuk audio Bluetooth. Tiap speaker dan headset menyimpan setelannya sendiri.</string>
+    <string name="equalizer_for_named">Untuk %1$s. Tiap speaker dan headset menyimpan setelannya sendiri.</string>
     <string name="greeting_morning">Selamat pagi</string>
     <string name="greeting_afternoon">Selamat siang</string>
     <string name="greeting_evening">Selamat sore</string>

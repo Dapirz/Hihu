@@ -383,6 +383,11 @@
     <string name="equalizer_title">Equalizer</string>
     <string name="equalizer_custom">Custom</string>
     <string name="equalizer_note">Uses your phone\'s equalizer. While on, playback uses a little more battery.</string>
+    <string name="equalizer_for_speaker">For the phone\'s speaker. Each speaker and headset keeps its own settings.</string>
+    <string name="equalizer_for_wired">For wired headphones. Each speaker and headset keeps its own settings.</string>
+    <string name="equalizer_for_usb">For USB audio. Each speaker and headset keeps its own settings.</string>
+    <string name="equalizer_for_bluetooth">For Bluetooth audio. Each speaker and headset keeps its own settings.</string>
+    <string name="equalizer_for_named">For %1$s. Each speaker and headset keeps its own settings.</string>
     <string name="greeting_morning">Good morning</string>
     <string name="greeting_afternoon">Good afternoon</string>
     <string name="greeting_evening">Good evening</string>
