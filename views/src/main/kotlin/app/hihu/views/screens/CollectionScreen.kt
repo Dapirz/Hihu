@@ -2,6 +2,7 @@ package app.hihu.views.screens
 
 import app.hihu.views.chrome.MenuItem
 import app.hihu.views.chrome.LocalSongActions
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.DropdownMenu
@@ -100,7 +101,9 @@ fun CollectionScreen(
         }
     }
 
-    // The cover runs under the status bar; the back button floats over it.
+    // The cover runs under the status bar; the back button floats over it, and steps aside while
+    // songs are being chosen, when their bar takes the top.
+    var choosing by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         when {
             songs.loading -> Column {
@@ -118,11 +121,17 @@ fun CollectionScreen(
                 onPlay = { index -> play(songs.items, index, false) },
                 more = songs.more(open::loadMore),
                 header = { Header(open, songs.items, songs.total, play, artistRadio, radioLoading, gathering) },
-                selectionBar = { chosen, done -> SelectionBar(chosen, done) },
+                selectionBar = { chosen, done ->
+                    DisposableEffect(Unit) {
+                        choosing = true
+                        onDispose { choosing = false }
+                    }
+                    SelectionBar(chosen, done, modifier = Modifier.statusBarsPadding())
+                },
                 menu = { song, _, dismiss -> CommonSongItems(song, dismiss) },
             )
         }
-        Row(
+        if (!choosing) Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = m.gapLg, vertical = m.gapSm),
         ) {
