@@ -38,7 +38,7 @@ Early. What works today:
   colour of the song playing
 - a sleep timer that pauses the music after 15 to 60 minutes, any length up to three hours, or
   at the end of the song, fading it out first, and the phone's own equalizer with its presets
-  and a slider per band
+  and a slider per band, kept apart for the speaker and each headset or pair of earbuds
 - crossfade, off unless turned on: each song fades into the next over 3 to 12 seconds as it
   ends, while a skip still changes songs at once
 - a stream that drops is tried again by itself, and waits for the network when the phone is
