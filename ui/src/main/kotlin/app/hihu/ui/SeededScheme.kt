@@ -20,11 +20,17 @@ import kotlin.math.sin
  */
 internal fun seededScheme(seed: Color, dark: Boolean): ColorScheme {
     val (hue, seedChroma) = seed.hueChroma()
-    val primary = Tones(hue, seedChroma.coerceIn(MIN_PRIMARY_CHROMA, MAX_PRIMARY_CHROMA))
-    val secondary = Tones(hue, SECONDARY_CHROMA)
-    val tertiary = Tones(hue + TERTIARY_TURN, TERTIARY_CHROMA)
-    val neutral = Tones(hue, NEUTRAL_CHROMA)
-    val variant = Tones(hue, VARIANT_CHROMA)
+    // A seed with almost no colour, as from a black-and-white cover, grows a grey scheme: made
+    // as colourful as the rest, its hue would be whatever trace of tint the grey carries.
+    val chroma = when (seedChroma < GREY_SEED_CHROMA) {
+        true -> GREY
+        false -> Chromas(seedChroma.coerceIn(MIN_PRIMARY_CHROMA, MAX_PRIMARY_CHROMA), SECONDARY_CHROMA, TERTIARY_CHROMA, NEUTRAL_CHROMA, VARIANT_CHROMA)
+    }
+    val primary = Tones(hue, chroma.primary)
+    val secondary = Tones(hue, chroma.secondary)
+    val tertiary = Tones(hue + TERTIARY_TURN, chroma.tertiary)
+    val neutral = Tones(hue, chroma.neutral)
+    val variant = Tones(hue, chroma.variant)
     return when (dark) {
         true -> darkColorScheme(
             primary = primary(80), onPrimary = primary(20),
@@ -136,3 +142,12 @@ private const val TERTIARY_CHROMA = 28.0
 private const val TERTIARY_TURN = 60.0
 private const val NEUTRAL_CHROMA = 4.0
 private const val VARIANT_CHROMA = 8.0
+
+/** Below this, a seed counts as grey. */
+private const val GREY_SEED_CHROMA = 10.0
+
+/** How colourful each palette of a scheme is. */
+private data class Chromas(val primary: Double, val secondary: Double, val tertiary: Double, val neutral: Double, val variant: Double)
+
+/** A grey scheme's palettes: a trace of the seed's hue in the accents, none in the surfaces. */
+private val GREY = Chromas(primary = 4.0, secondary = 2.0, tertiary = 2.0, neutral = 0.0, variant = 2.0)
