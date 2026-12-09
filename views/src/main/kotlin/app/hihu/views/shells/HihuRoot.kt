@@ -68,6 +68,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.hihu.music.Collection
+import app.hihu.music.KnownLoudness
 import app.hihu.music.SearchKind
 import app.hihu.music.Mood
 import app.hihu.music.Song
@@ -161,7 +162,7 @@ class AppState(
     /** The log to attach to a bug report. */
     val bugReport: BugReport,
     /** How many decibels a song is louder than usual, as kept on the device, or null when not known. */
-    val loudness: (uri: String) -> Float?,
+    val loudness: (uri: String) -> KnownLoudness,
     /** Song links to share, from the provider that has them. */
     val links: PlaylistLinks,
     val preferences: Preferences,

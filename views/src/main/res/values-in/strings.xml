@@ -107,6 +107,7 @@
     <string name="info_format">Format</string>
     <string name="info_volume_down">Dipelankan %1$s dB</string>
     <string name="info_volume_as_is">Diputar apa adanya, tidak lebih keras dari biasa</string>
+    <string name="info_volume_no_figure">Tidak ada data loudness, diputar apa adanya</string>
     <string name="info_volume_unknown">Belum diketahui</string>
     <string name="info_volume_off">Mati</string>
     <string name="hide_artist">Sembunyikan %1$s</string>

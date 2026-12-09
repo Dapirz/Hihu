@@ -8,6 +8,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import app.hihu.music.LiveStreams
 import androidx.media3.common.Timeline
+import app.hihu.music.KnownLoudness
 import app.hihu.music.SongLoudness
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -114,10 +115,14 @@ class Normalizer(
     }
 
     /**
-     * How many decibels [uri] is louder than the provider's target, as kept on the device, or
-     * null when it is not known yet.
+     * What is known of [uri]'s loudness: its figure as kept on the device, none when the provider
+     * said it has none in this run, or unknown.
      */
-    fun loudnessDb(uri: String): Float? = known.takeIf { it.contains(uri) }?.getFloat(uri, 0f)
+    fun loudnessOf(uri: String): KnownLoudness = when {
+        known.contains(uri) -> KnownLoudness.Figure(known.getFloat(uri, 0f))
+        uri in noFigure -> KnownLoudness.None
+        else -> KnownLoudness.Unknown
+    }
 
     /**
      * Asks for [uri]'s loudness ahead of time, as for a song being downloaded, unless it is known.

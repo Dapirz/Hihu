@@ -14,3 +14,15 @@ interface SongLoudness {
      */
     fun loudnessDb(uri: String): Double?
 }
+
+/** What the device knows of a song's loudness, for showing how its volume is set. */
+sealed interface KnownLoudness {
+    /** Louder than the provider's target by [db] decibels, negative when quieter. */
+    data class Figure(val db: Float) : KnownLoudness
+
+    /** The provider was asked and has no figure for it, so it plays as it is. */
+    data object None : KnownLoudness
+
+    /** Not asked yet, or the provider could not be reached. */
+    data object Unknown : KnownLoudness
+}

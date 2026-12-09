@@ -193,7 +193,7 @@ class HihuApplication : Application() {
             hidden = hidden,
             listening = Listening(store, playback, scope),
             bugReport = BugReport(versionName(), scope),
-            loudness = normalizer::loudnessDb,
+            loudness = normalizer::loudnessOf,
             links = youtube,
             preferences = preferences,
             account = account,

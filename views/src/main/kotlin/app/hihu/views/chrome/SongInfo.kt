@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.hihu.music.KnownLoudness
 import app.hihu.music.Song
 import app.hihu.state.DownloadStatus
 import app.hihu.state.Playback
@@ -24,7 +25,7 @@ import java.util.Locale
 /**
  * What is known about [song] on the phone: who made it, where it plays from, and for a YouTube
  * song how much volume normalization turns it down. The format shows while it is the song playing.
- * [loudness] reads a song's loudness as kept on the device, null when not known yet.
+ * [loudness] reads what the device knows of a song's loudness.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,7 +33,7 @@ fun SongInfoSheet(
     song: Song,
     playback: Playback,
     preferences: Preferences,
-    loudness: (uri: String) -> Float?,
+    loudness: (uri: String) -> KnownLoudness,
     onDismiss: () -> Unit,
 ) {
     val m = HihuTheme.metrics
@@ -64,12 +65,13 @@ fun SongInfoSheet(
                 )
             }
             if (youtube && !song.live) {
-                val db = loudness(song.uri)
+                val known = loudness(song.uri)
                 val volume = when {
                     !normalize -> stringResource(R.string.info_volume_off)
-                    db == null -> stringResource(R.string.info_volume_unknown)
-                    db <= 0f -> stringResource(R.string.info_volume_as_is)
-                    else -> stringResource(R.string.info_volume_down, String.format(Locale.getDefault(), "%.1f", db))
+                    known is KnownLoudness.None -> stringResource(R.string.info_volume_no_figure)
+                    known !is KnownLoudness.Figure -> stringResource(R.string.info_volume_unknown)
+                    known.db <= 0f -> stringResource(R.string.info_volume_as_is)
+                    else -> stringResource(R.string.info_volume_down, String.format(Locale.getDefault(), "%.1f", known.db))
                 }
                 Fact(R.string.normalize, volume)
             }

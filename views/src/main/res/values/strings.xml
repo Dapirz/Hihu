@@ -117,6 +117,7 @@
     <string name="info_format">Format</string>
     <string name="info_volume_down">Turned down %1$s dB</string>
     <string name="info_volume_as_is">Plays as it is, not louder than usual</string>
+    <string name="info_volume_no_figure">No loudness figure, plays as it is</string>
     <string name="info_volume_unknown">Not known yet</string>
     <string name="info_volume_off">Off</string>
     <string name="hide_artist">Hide %1$s</string>
