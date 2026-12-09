@@ -741,7 +741,16 @@ class PlaybackService : MediaSessionService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         if ((application as HihuApplication).state.preferences.stopOnClose.value) {
             Log.i(TAG, "playback: the app was closed, stopping the music")
-            pauseAllPlayersAndStopSelf()
+            // At once, not through Softened's fade, and the session let go of here and now: the
+            // system ends the process soon after, and a session it ends for us leaves a stale
+            // player card in the media panel instead of "Play last song".
+            pauseRamp?.cancel()
+            normalizer.setFade(Normalizer.Fade.Pause, 1f)
+            players().forEach { it.pause() }
+            (application as HihuApplication).state.playback.flush()
+            session?.release()
+            session = null
+            stopSelf()
             return
         }
         val player = session?.player
