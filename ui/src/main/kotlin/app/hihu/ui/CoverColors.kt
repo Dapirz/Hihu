@@ -32,12 +32,14 @@ data class CoverColors(
             val hsv = FloatArray(3)
             AndroidColor.colorToHSV(argb, hsv)
             hsv[1] = hsv[1].coerceAtMost(MAX_SATURATION)
-            hsv[2] = TINT_VALUE
+            // Darkened, yellow turns olive; a little lighter it stays gold.
+            hsv[2] = TINT_VALUE + YELLOW_LIFT * yellowness(hsv[0])
             return CoverColors(tint = Color(AndroidColor.HSVToColor(hsv)))
         }
 
         private const val MAX_SATURATION = 0.75f
         private const val TINT_VALUE = 0.30f
+        private const val YELLOW_LIFT = 0.07f
     }
 }
 
@@ -77,8 +79,29 @@ fun dominantColor(bitmap: Bitmap): Int {
         false -> picked
     }
     val (weight, r, g, b) = chosen.toList()
-    return Color((r / weight / 255).toFloat(), (g / weight / 255).toFloat(), (b / weight / 255).toFloat()).toArgb()
+    val argb = Color((r / weight / 255).toFloat(), (g / weight / 255).toFloat(), (b / weight / 255).toFloat()).toArgb()
+    // Yellow leans to gold, so a dark tint or a theme grown from it is not olive.
+    AndroidColor.colorToHSV(argb, hsv)
+    hsv[0] = towardGold(hsv[0])
+    return AndroidColor.HSVToColor(hsv)
 }
+
+/** Moves a yellow hue (30° to 80°) toward amber, smoothly, leaving every other hue as it is. */
+private fun towardGold(hue: Float): Float {
+    val points = GOLD_MAP
+    for (i in 0 until points.size - 1) {
+        val (a, fa) = points[i]
+        val (b, fb) = points[i + 1]
+        if (hue in a..b) return fa + (fb - fa) * (hue - a) / (b - a)
+    }
+    return hue
+}
+
+/** How yellow [hue] is, from 0 (outside 28° to 76°) to 1 (at 52°). */
+internal fun yellowness(hue: Float): Float = (1f - kotlin.math.abs(hue - 52f) / 24f).coerceAtLeast(0f)
+
+/** Hue in, hue out: the corners of [towardGold]'s curve. */
+private val GOLD_MAP = listOf(30f to 30f, 50f to 40f, 62f to 44f, 80f to 80f)
 
 /** Adds [pixel] at weight [w] to [sum]: its weight, then its weighted red, green and blue. */
 private fun add(sum: DoubleArray, pixel: Int, w: Double) {
