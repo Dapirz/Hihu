@@ -660,6 +660,11 @@ class YouTubeMusic(
         resolved.keys.removeIf { it.startsWith(prefix) }
     }
 
+    /** YouTube ties a stream URL to the IP address that asked for it, so a new network needs new ones. */
+    override fun invalidateAll() {
+        resolved.clear()
+    }
+
     /** The headers a stream URL expects, which depend on the YouTube client it was issued to. */
     private fun headersFor(url: String): Map<String, String> = when {
         YoutubeParsingHelper.isVisionOsStreamingUrl(url) ->

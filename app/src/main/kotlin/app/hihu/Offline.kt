@@ -351,6 +351,9 @@ class Offline(
     @Volatile
     private var online = true
 
+    /** The network in use, as last told by the system, to see when the phone moves to another one. */
+    private var defaultNetwork: Network? = null
+
     private fun stopReasonFor(request: DownloadRequest): Int = when (request.data.contentEquals(WIFI_ONLY) && metered) {
         true -> STOP_ON_MOBILE
         false -> Download.STOP_REASON_NONE
@@ -377,6 +380,10 @@ class Offline(
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
         connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                // Another network, like Wi-Fi to mobile data, means another IP address, which the
+                // stream URLs kept so far no longer work from.
+                if (defaultNetwork != null && defaultNetwork != network) schemes.values.forEach { it.invalidateAll() }
+                defaultNetwork = network
                 metered = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
                 online = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 applyNetwork()

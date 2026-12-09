@@ -20,6 +20,12 @@ interface StreamResolver {
      * asks the provider again instead of handing back the same dead URL.
      */
     fun invalidate(uri: String) {}
+
+    /**
+     * Forgets every cached stream, for when the phone moves to another network: a provider may
+     * tie its stream URLs to the address that asked for them.
+     */
+    fun invalidateAll() {}
 }
 
 /**
