@@ -105,7 +105,9 @@ Built with Kotlin, Jetpack Compose and Media3.
   the last week, month, year or all time, counted on the phone only.
 - Sort favourites, downloads and the files on your phone by date added, title or artist, and
   playlists by date, name or size. Hihu warns before adding a song a playlist already has.
-- Hold a song to select several, then queue, add to a playlist, download or hide them at once.
+- Hold a song to select several, then queue, add to a playlist, download or hide them at once,
+  or take them out of the playlist they are in. Hold a playlist to delete several at once, or
+  rename or delete one from its menu.
 - Search within your library, with or without accents.
 - Browse the music files on your phone, and play or shuffle all of them.
 
