@@ -74,11 +74,27 @@ class Playlists(private val store: Store, private val scope: CoroutineScope) {
         }
     }
 
+    /** Deletes every playlist in [ids] at once. Their songs stay where they came from. */
+    fun delete(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        scope.launch {
+            store.transaction { db -> ids.forEach { db.delete("playlists", "id = ?", arrayOf(it.toString())) } }
+            contents.value -= ids.toSet()
+            reloadAll()
+        }
+    }
+
     /** Adds [songs] to the end of playlist [id], skipping the ones already in it. */
     fun add(id: Long, songs: List<Song>) = change(id) { db -> db.append(id, songs) }
 
     fun remove(id: Long, songId: String) = change(id) { db ->
         db.delete("playlist_songs", "playlist_id = ? AND song_id = ?", arrayOf(id.toString(), songId))
+        db.renumber(id, db.order(id))
+    }
+
+    /** Takes every song of [songIds] out of playlist [id] in one go. */
+    fun remove(id: Long, songIds: Collection<String>) = change(id) { db ->
+        songIds.forEach { db.delete("playlist_songs", "playlist_id = ? AND song_id = ?", arrayOf(id.toString(), it)) }
         db.renumber(id, db.order(id))
     }
 

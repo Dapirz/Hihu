@@ -1,5 +1,13 @@
 package app.hihu.views.screens
 
+import app.hihu.views.chrome.ConfirmDialog
+import app.hihu.views.chrome.NameDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.background
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -175,7 +183,11 @@ fun LibraryScreen(
                     val counts = mapOf(LibrarySection.Favorites to hearted.size, LibrarySection.Downloads to saved.size)
                     // The account's library only shows while signed in; signing in is in Settings.
                     val parts = LibrarySection.entries.filter { it != LibrarySection.Account || signedIn is AccountStatus.SignedIn }
-                    PlaylistList(shown, query, sorting, padding, onOpenPlaylist, onNewPlaylist, onImportPlaylist) {
+                    PlaylistList(
+                        shown, query, sorting, padding, onOpenPlaylist, onNewPlaylist, onImportPlaylist,
+                        onRename = { id, name -> playlists.rename(id, name) },
+                        onDelete = { ids -> playlists.delete(ids) },
+                    ) {
                         item(key = "collections") { SubTitle(stringResource(R.string.library_collections)) }
                         items(parts, key = { "part-${it.name}" }) { part -> CollectionRow(part, counts[part]) { onSection(part) } }
                         item(key = "playlists") { SubTitle(stringResource(R.string.section_playlists)) }
@@ -277,7 +289,8 @@ private fun CollectionRow(section: LibrarySection, count: Int?, onClick: () -> U
 
 /**
  * "New playlist" and "Import from YouTube" rows, then every playlist with its cover and song count.
- * [playlists] are the ones that match [query], already narrowed.
+ * [playlists] are the ones that match [query], already narrowed. Each row's ⋮ renames or deletes
+ * it; holding a row starts choosing several, to delete them at once, and back ends it.
  */
 @Composable
 private fun PlaylistList(
@@ -288,49 +301,156 @@ private fun PlaylistList(
     onOpen: (Long) -> Unit,
     onNew: () -> Unit,
     onImport: () -> Unit,
+    onRename: (id: Long, name: String) -> Unit,
+    onDelete: (ids: List<Long>) -> Unit,
     /** Rows above the playlists, such as the collections. */
     above: LazyListScope.() -> Unit = {},
 ) {
     val m = HihuTheme.metrics
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-        above()
-        item(key = "new") { ActionRow(Icons.add, R.string.playlist_new, onNew) }
-        item(key = "import") { ActionRow(Icons.link, R.string.import_title, onImport) }
-        if (playlists.isNotEmpty()) {
-            item(key = "sort") {
-                SortLabel(
-                    sorting,
-                    pluralStringResource(R.plurals.playlist_count, playlists.size, playlists.size),
-                    Modifier.fillMaxWidth().padding(start = m.gapXl, end = m.gapLg, top = m.gapSm, bottom = m.gapXs),
-                )
-            }
+    var chosen by rememberSaveable { mutableStateOf(listOf<Long>()) }
+    // A chosen playlist can leave the list, narrowed away by the search; only those shown count.
+    val present = remember(playlists, chosen) { playlists.filter { it.id in chosen } }
+    val choosing = present.isNotEmpty()
+    LaunchedEffect(present.isEmpty()) { if (present.isEmpty()) chosen = emptyList() }
+    BackHandler(enabled = choosing) { chosen = emptyList() }
+    val toggle = { id: Long ->
+        chosen = when (id in chosen) {
+            true -> chosen - id
+            false -> chosen + id
         }
-        if (playlists.isEmpty()) {
-            item(key = "empty") {
-                Text(
-                    when (query.isBlank()) {
-                        true -> stringResource(R.string.playlists_empty)
-                        false -> stringResource(R.string.library_search_empty, query.trim())
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = m.gapXl, vertical = m.gapLg),
-                )
-            }
-        }
-        items(playlists, key = { it.id }) { playlist ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clickable { onOpen(playlist.id) }.padding(horizontal = m.gapLg, vertical = m.gapMd),
-            ) {
-                Artwork(playlist.artworkUri, m.rowArtwork, radius = m.radiusMd)
-                Column(Modifier.weight(1f).padding(start = m.gapLg)) {
-                    Text(playlist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        pluralStringResource(R.plurals.library_count, playlist.count, playlist.count),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    }
+    var renaming by rememberSaveable { mutableStateOf<Long?>(null) }
+    var deleting by rememberSaveable { mutableStateOf(listOf<Long>()) }
+    Column(Modifier.fillMaxSize()) {
+        if (choosing) PlaylistSelectionBar(present.size, onDone = { chosen = emptyList() }, onDelete = { deleting = present.map { it.id } })
+        LazyColumn(Modifier.weight(1f), contentPadding = padding) {
+            above()
+            item(key = "new") { ActionRow(Icons.add, R.string.playlist_new, onNew) }
+            item(key = "import") { ActionRow(Icons.link, R.string.import_title, onImport) }
+            if (playlists.isNotEmpty()) {
+                item(key = "sort") {
+                    SortLabel(
+                        sorting,
+                        pluralStringResource(R.plurals.playlist_count, playlists.size, playlists.size),
+                        Modifier.fillMaxWidth().padding(start = m.gapXl, end = m.gapLg, top = m.gapSm, bottom = m.gapXs),
                     )
                 }
+            }
+            if (playlists.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        when (query.isBlank()) {
+                            true -> stringResource(R.string.playlists_empty)
+                            false -> stringResource(R.string.library_search_empty, query.trim())
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = m.gapXl, vertical = m.gapLg),
+                    )
+                }
+            }
+            items(playlists, key = { it.id }) { playlist ->
+                val selected = choosing && playlist.id in chosen
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                        .combinedClickable(
+                            onClick = {
+                                when (choosing) {
+                                    true -> toggle(playlist.id)
+                                    false -> onOpen(playlist.id)
+                                }
+                            },
+                            onLongClick = { toggle(playlist.id) },
+                            onLongClickLabel = stringResource(R.string.select_playlists),
+                        )
+                        .semantics { this.selected = selected }
+                        .padding(start = m.gapLg, end = m.gapXs, top = m.gapMd, bottom = m.gapMd),
+                ) {
+                    Artwork(playlist.artworkUri, m.rowArtwork, radius = m.radiusMd)
+                    Column(Modifier.weight(1f).padding(start = m.gapLg)) {
+                        Text(playlist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            pluralStringResource(R.plurals.library_count, playlist.count, playlist.count),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    var open by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { open = true }) {
+                            Icon(
+                                painterResource(Icons.more),
+                                stringResource(R.string.more),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(m.iconMd),
+                            )
+                        }
+                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                            MenuItem(R.string.playlist_rename) {
+                                open = false
+                                renaming = playlist.id
+                            }
+                            MenuItem(R.string.playlist_delete) {
+                                open = false
+                                deleting = listOf(playlist.id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val renamed = playlists.firstOrNull { it.id == renaming }
+    if (renamed != null) {
+        NameDialog(
+            title = R.string.playlist_rename,
+            initial = renamed.name,
+            confirm = R.string.save,
+            onConfirm = {
+                onRename(renamed.id, it)
+                renaming = null
+            },
+            onDismiss = { renaming = null },
+        )
+    }
+    if (deleting.isNotEmpty()) {
+        val message = when (val one = deleting.singleOrNull()?.let { id -> playlists.firstOrNull { it.id == id } }) {
+            null -> pluralStringResource(R.plurals.playlists_delete_confirm, deleting.size, deleting.size)
+            else -> stringResource(R.string.playlist_delete_confirm, one.name)
+        }
+        ConfirmDialog(
+            message = message,
+            confirm = R.string.delete,
+            onConfirm = {
+                onDelete(deleting)
+                chosen = chosen - deleting.toSet()
+                deleting = emptyList()
+            },
+            onDismiss = { deleting = emptyList() },
+        )
+    }
+}
+
+/** The bar over the playlists while several are chosen: how many, and deleting them all. */
+@Composable
+private fun PlaylistSelectionBar(count: Int, onDone: () -> Unit, onDelete: () -> Unit) {
+    val m = HihuTheme.metrics
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = m.gapXs)) {
+            IconButton(onClick = onDone) {
+                Icon(painterResource(Icons.close), stringResource(R.string.select_done), Modifier.size(m.iconMd))
+            }
+            Text(
+                pluralStringResource(R.plurals.selected_count, count, count),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                modifier = Modifier.weight(1f).padding(start = m.gapXs),
+            )
+            IconButton(onClick = onDelete) {
+                Icon(painterResource(Icons.delete), stringResource(R.string.playlist_delete), Modifier.size(m.iconMd))
             }
         }
     }

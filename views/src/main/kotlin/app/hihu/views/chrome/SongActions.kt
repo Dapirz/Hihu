@@ -164,15 +164,17 @@ fun ShareItem(song: Song, dismiss: () -> Unit) {
 
 /**
  * The bar over a list while several songs are chosen: how many, and what to do with them all at
- * once. Each action ends the choosing through [done].
+ * once. Each action ends the choosing through [done]. Given [onRemove], as in a playlist, it can
+ * also take them all out of the list. [modifier] goes on its row, inside the coloured bar, as for
+ * keeping clear of the status bar on a screen drawn under it.
  */
 @Composable
-fun SelectionBar(songs: List<Song>, done: () -> Unit) {
+fun SelectionBar(songs: List<Song>, done: () -> Unit, onRemove: ((List<Song>) -> Unit)? = null, modifier: Modifier = Modifier) {
     val m = HihuTheme.metrics
     val actions = LocalSongActions.current
     val downloadable = songs.filter(actions.downloads::supports)
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = m.gapXs)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth().padding(horizontal = m.gapXs)) {
             IconButton(onClick = done) {
                 Icon(painterResource(Icons.close), stringResource(R.string.select_done), Modifier.size(m.iconMd))
             }
@@ -198,6 +200,12 @@ fun SelectionBar(songs: List<Song>, done: () -> Unit) {
                 actions.hide(songs)
                 done()
             }) { Icon(painterResource(Icons.hide), stringResource(R.string.hide_song), Modifier.size(m.iconMd)) }
+            if (onRemove != null) {
+                IconButton(onClick = {
+                    onRemove(songs)
+                    done()
+                }) { Icon(painterResource(Icons.delete), stringResource(R.string.remove_from_playlist), Modifier.size(m.iconMd)) }
+            }
         }
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +86,8 @@ fun PlaylistScreen(
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    // While songs are being chosen, their bar takes the top and the floating buttons step aside.
+    var choosing by remember { mutableStateOf(false) }
 
     // The cover runs under the status bar; back and the menu float over it.
     Box(Modifier.fillMaxSize()) {
@@ -105,7 +108,18 @@ fun PlaylistScreen(
                 },
                 header = { Header(summary.name, summary.artworkUri, list, playback, onPlayed) },
                 onMove = { from, to -> playlists.move(id, from, to) },
-                selectionBar = { chosen, done -> SelectionBar(chosen, done) },
+                selectionBar = { chosen, done ->
+                    DisposableEffect(Unit) {
+                        choosing = true
+                        onDispose { choosing = false }
+                    }
+                    SelectionBar(
+                        chosen,
+                        done,
+                        onRemove = { gone -> playlists.remove(id, gone.map(Song::id)) },
+                        modifier = Modifier.statusBarsPadding(),
+                    )
+                },
                 menu = { song, index, dismiss ->
                     CommonSongItems(song, dismiss)
                     MenuItem(R.string.remove_from_playlist) {
@@ -123,7 +137,7 @@ fun PlaylistScreen(
                 },
             )
         }
-        Row(
+        if (!choosing) Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = m.gapLg, vertical = m.gapSm),
         ) {

@@ -328,6 +328,11 @@
     <string name="start_radio">Start radio</string>
     <string name="select_songs">Select songs</string>
     <string name="select_done">Stop selecting</string>
+    <string name="select_playlists">Select playlists</string>
+    <plurals name="playlists_delete_confirm">
+        <item quantity="one">Delete %d playlist? The songs stay where they came from.</item>
+        <item quantity="other">Delete %d playlists? The songs stay where they came from.</item>
+    </plurals>
     <plurals name="selected_count">
         <item quantity="one">%d selected</item>
         <item quantity="other">%d selected</item>
