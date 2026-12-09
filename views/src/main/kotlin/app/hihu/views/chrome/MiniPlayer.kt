@@ -78,6 +78,7 @@ fun MiniPlayer(
         color = colors.tint,
         contentColor = colors.content,
         shape = RoundedCornerShape(m.radiusPill),
+        shadowElevation = m.navShadow,
         modifier = modifier
             .graphicsLayer { translationX = shift }
             .pointerInput(Unit) {

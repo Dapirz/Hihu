@@ -646,41 +646,43 @@ private fun Dialogs(
 }
 
 /**
- * One floating box over the content, which scrolls on behind it: the mini player on top when
- * something is loaded, the tabs under it. Short on height, the tabs drop their labels.
+ * Two floating pieces over the content, which scrolls on behind them: the mini player when
+ * something is loaded, and under it, apart, the tabs. Short on height, the tabs drop their labels.
  */
 @Composable
 private fun BottomChrome(current: Destination.Tab, now: NowPlaying, navigator: Navigator, playback: Playback) {
     val m = HihuTheme.metrics
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = NAV_ALPHA),
-        shape = RoundedCornerShape(m.radiusSheet),
-        shadowElevation = m.navShadow,
+    Column(
+        verticalArrangement = Arrangement.spacedBy(m.gapSm),
         modifier = Modifier
             .navigationBarsPadding()
             .padding(start = m.gapMd, end = m.gapMd, bottom = m.gapSm)
             .fillMaxWidth(),
     ) {
-        Column {
-            if (now.songId != null) {
-                // The live state is read only inside the line's drawing, never here.
-                val live = playback.state.collectAsStateWithLifecycle()
-                MiniPlayer(
-                    now = now,
-                    played = {
-                        val state = live.value
-                        when (state.durationMs > 0) {
-                            true -> (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
-                            false -> 0f
-                        }
-                    },
-                    onOpen = { navigator.push(Destination.Player) },
-                    onToggle = playback::toggle,
-                    onPrevious = playback::previous,
-                    onNext = playback::next,
-                    modifier = Modifier.padding(start = m.gapXs, end = m.gapXs, top = m.gapXs),
-                )
-            }
+        if (now.songId != null) {
+            // The live state is read only inside the line's drawing, never here.
+            val live = playback.state.collectAsStateWithLifecycle()
+            MiniPlayer(
+                now = now,
+                played = {
+                    val state = live.value
+                    when (state.durationMs > 0) {
+                        true -> (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
+                        false -> 0f
+                    }
+                },
+                onOpen = { navigator.push(Destination.Player) },
+                onToggle = playback::toggle,
+                onPrevious = playback::previous,
+                onNext = playback::next,
+            )
+        }
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = NAV_ALPHA),
+            shape = RoundedCornerShape(m.radiusSheet),
+            shadowElevation = m.navShadow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Row(
                 Modifier
                     .fillMaxWidth()
