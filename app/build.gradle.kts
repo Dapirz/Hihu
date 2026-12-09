@@ -19,8 +19,8 @@ android {
         applicationId = "app.hihu"
         minSdk = 29
         targetSdk = 36
-        versionCode = 37
-        versionName = "1.24.1"
+        versionCode = 38
+        versionName = "1.24.2"
     }
 
     signingConfigs {
