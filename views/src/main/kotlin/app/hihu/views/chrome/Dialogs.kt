@@ -1,5 +1,11 @@
 package app.hihu.views.chrome
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -87,10 +93,17 @@ fun PlaylistPicker(
     )
 }
 
-/** Asks for a playlist name, for a new playlist or a rename. */
+/**
+ * Asks for a playlist name, for a new playlist or a rename. The field opens focused with the
+ * [initial] name selected, so typing replaces it.
+ */
 @Composable
 fun NameDialog(title: Int, initial: String, confirm: Int, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
-    var name by rememberSaveable { mutableStateOf(initial) }
+    var name by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(initial, selection = TextRange(0, initial.length)))
+    }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(title)) },
@@ -100,10 +113,11 @@ fun NameDialog(title: Int, initial: String, confirm: Int, onConfirm: (String) ->
                 onValueChange = { name = it },
                 singleLine = true,
                 label = { Text(stringResource(R.string.playlist_name)) },
+                modifier = Modifier.focusRequester(focus),
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) { Text(stringResource(confirm)) }
+            TextButton(onClick = { onConfirm(name.text) }, enabled = name.text.isNotBlank()) { Text(stringResource(confirm)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
