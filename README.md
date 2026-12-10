@@ -52,10 +52,13 @@ Built with Kotlin, Jetpack Compose and Media3.
   rather than coming twice, and a song can be taken out of the history.
 - Crossfade, off unless turned on: each song fades into the next over 3 to 12 seconds as it
   ends, while a skip still changes songs at once.
-- A sleep timer that pauses the music after 15 to 60 minutes, any length up to three hours, or
-  at the end of the song, fading it out first.
+- A sleep timer that pauses the music after 15 to 60 minutes, any length up to three hours, at
+  the end of the song, or at the end of a chapter, fading it out first.
 - Play faster or slower and higher or lower, from the player's menu.
-- Long tracks, like hour-long mixes, carry on where you left them when you play them again.
+- Long tracks, like hour-long mixes, carry on where you left them when you play them again,
+  and get buttons to go 10 seconds back or ahead.
+- Videos split into chapters, like mixes with a tracklist, show the chapter playing under the
+  title; tap it to see them all and jump to one.
 - Live broadcasts, like 24/7 lofi radios, play as sound only, marked LIVE in place of a length. They cannot be downloaded.
 - A stream that drops is tried again by itself, and waits for the network when the phone is offline.
 - Notification, lockscreen and headset controls, with a heart to add the song to your
@@ -104,7 +107,8 @@ Built with Kotlin, Jetpack Compose and Media3.
 - Listening stats: your streak of days with music, time listened, and top songs and artists for
   the last week, month, year or all time, counted on the phone only.
 - Sort favourites, downloads and the files on your phone by date added, title or artist, and
-  playlists by date, name or size. Hihu warns before adding a song a playlist already has.
+  playlists by date, name or size. Sort a playlist's songs by title or artist, or turn them
+  around. Hihu warns before adding a song a playlist already has.
 - Hold a song to select several, then queue, add to a playlist, download or hide them at once,
   or take them out of the playlist they are in. Hold a playlist to delete several at once, or
   rename or delete one from its menu.
@@ -135,6 +139,8 @@ Built with Kotlin, Jetpack Compose and Media3.
   gently from song to song. A black-and-white cover gives a grey theme.
 - In English or Indonesian, following the phone's language, or picked for Hihu alone from
   Settings (Android 13 and newer). Any other language shows English.
+- A plainer player if you like: the jump, sleep timer, equalizer, Latin letters and lyrics
+  timing buttons can each be hidden in Settings.
 - Fits small windows, like Samsung's pop-up view over a game, by drawing everything smaller.
 
 ### Your account (optional)

@@ -119,6 +119,12 @@ one and falls back to the anonymous client, so a feature never assumes it is sig
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
+`scripts/uitest.py` drives Hihu over adb and checks the main flows (Settings groups, playlists,
+sorting, removing songs, chapters, jump buttons, sleep at a chapter's end). It runs on the first
+emulator by default; `--queue` adds the tests that replace the queue, `--list` shows them all.
+Run it with `python -I` after a change, extend it when a flow is added, and test by hand only
+what it cannot judge (how something sounds or looks). Hihu must be in English on the device.
+
 Release builds are signed with Hihu's own key, `hihu.p12`, kept outside the repository; its path
 and password are in `keystore.properties` (ignored, with `storeFile`, `storePassword`, `keyAlias`,
 `keyPassword`). Without that file a release build comes out unsigned. Never print or commit either.
