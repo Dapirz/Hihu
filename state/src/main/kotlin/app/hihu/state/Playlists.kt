@@ -15,6 +15,12 @@ import kotlinx.coroutines.launch
 /** A playlist as the library lists it: its name, how many songs, and the first song's cover. */
 data class PlaylistSummary(val id: Long, val name: String, val count: Int, val artworkUri: String?)
 
+/** Playlists just deleted, by name, which [Playlists.undoDelete] can still bring back; [at] is when. */
+data class DeletedPlaylists(val names: List<String>, val at: Long)
+
+/** A deleted playlist as it was, songs and all, kept in memory until the deletion can no longer be undone. */
+private class KeptPlaylist(val id: Long, val name: String, val createdAt: Long, val songs: List<Song>)
+
 /**
  * The user's own playlists, kept on the device. These are Hihu's playlists; the ones in a
  * YouTube Music account come with signing in. Songs keep the order they were added in until
@@ -30,6 +36,12 @@ class Playlists(private val store: Store, private val scope: CoroutineScope) {
 
     /** The song ids in each playlist, so adding a song twice can be noticed before it happens. */
     val members: StateFlow<Map<Long, Set<String>>> = _members.asStateFlow()
+
+    private var kept = emptyList<KeptPlaylist>()
+    private val _deleted = MutableStateFlow<DeletedPlaylists?>(null)
+
+    /** The last deletion while it can still be undone; null once undone or let go. */
+    val deleted: StateFlow<DeletedPlaylists?> = _deleted.asStateFlow()
 
     init {
         scope.launch { reloadAll() }
@@ -67,22 +79,59 @@ class Playlists(private val store: Store, private val scope: CoroutineScope) {
         db.update("playlists", ContentValues().apply { put("name", name.trim()) }, "id = ?", arrayOf(id.toString()))
     }
 
-    fun delete(id: Long) {
+    fun delete(id: Long) = delete(listOf(id))
+
+    /**
+     * Deletes every playlist in [ids] at once. Their songs stay where they came from. What they held
+     * is kept in memory, so [undoDelete] can bring them back until the next deletion or [forgetDeleted].
+     */
+    fun delete(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
         scope.launch {
-            store.run { db -> db.delete("playlists", "id = ?", arrayOf(id.toString())) }
-            contents.value -= id
+            val gone = store.transaction { db ->
+                ids.mapNotNull { id ->
+                    val row = db.rawQuery("SELECT name, created_at FROM playlists WHERE id = ?", arrayOf(id.toString()))
+                        .all { it.getString(0) to it.getLong(1) }.firstOrNull() ?: return@mapNotNull null
+                    val songs = db.rawQuery(
+                        "SELECT $SONG_COLUMNS FROM playlist_songs p JOIN songs s ON s.id = p.song_id WHERE p.playlist_id = ? ORDER BY p.position",
+                        arrayOf(id.toString()),
+                    ).all { it.readSong() }
+                    db.delete("playlists", "id = ?", arrayOf(id.toString()))
+                    KeptPlaylist(id, row.first, row.second, songs)
+                }
+            }
+            contents.value -= ids.toSet()
+            reloadAll()
+            kept = gone
+            _deleted.value = gone.takeIf { it.isNotEmpty() }?.let { list -> DeletedPlaylists(list.map { it.name }, System.currentTimeMillis()) }
+        }
+    }
+
+    /** Brings back the playlists of the last deletion, under their ids, names and songs as they were. */
+    fun undoDelete() {
+        val back = kept
+        kept = emptyList()
+        _deleted.value = null
+        if (back.isEmpty()) return
+        scope.launch {
+            store.transaction { db ->
+                back.forEach { playlist ->
+                    db.insertWithOnConflict("playlists", null, ContentValues().apply {
+                        put("id", playlist.id)
+                        put("name", playlist.name)
+                        put("created_at", playlist.createdAt)
+                    }, SQLiteDatabase.CONFLICT_IGNORE)
+                    db.append(playlist.id, playlist.songs)
+                }
+            }
             reloadAll()
         }
     }
 
-    /** Deletes every playlist in [ids] at once. Their songs stay where they came from. */
-    fun delete(ids: Collection<Long>) {
-        if (ids.isEmpty()) return
-        scope.launch {
-            store.transaction { db -> ids.forEach { db.delete("playlists", "id = ?", arrayOf(it.toString())) } }
-            contents.value -= ids.toSet()
-            reloadAll()
-        }
+    /** Lets go of what the last deletion kept, once it can no longer be undone. */
+    fun forgetDeleted() {
+        kept = emptyList()
+        _deleted.value = null
     }
 
     /** Adds [songs] to the end of playlist [id], skipping the ones already in it. */
@@ -169,10 +218,10 @@ class Playlists(private val store: Store, private val scope: CoroutineScope) {
     }
 }
 
-/** Song ids of playlist [id], in order. */
 /** How the songs of a playlist can be put in order at once: by title, by artist, or turned around. */
 enum class SongOrder { Title, Artist, Reversed }
 
+/** Song ids of playlist [id], in order. */
 private fun SQLiteDatabase.order(id: Long): List<String> =
     rawQuery("SELECT song_id FROM playlist_songs WHERE playlist_id = ? ORDER BY position", arrayOf(id.toString()))
         .all { it.getString(0) }
