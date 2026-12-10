@@ -1,5 +1,6 @@
 package app.hihu.state
 
+import java.text.Collator
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import app.hihu.music.Song
@@ -106,6 +107,25 @@ class Playlists(private val store: Store, private val scope: CoroutineScope) {
         db.renumber(id, order)
     }
 
+    /**
+     * Puts the songs of playlist [id] in the order [by] for good, as moving them by hand would.
+     * Titles and artists sort as the phone's language does, ignoring case and accents.
+     */
+    fun sort(id: Long, by: SongOrder) = change(id) { db ->
+        val rows = db.rawQuery(
+            "SELECT ps.song_id, s.title, s.artist FROM playlist_songs ps JOIN songs s ON s.id = ps.song_id " +
+                "WHERE ps.playlist_id = ? ORDER BY ps.position",
+            arrayOf(id.toString()),
+        ).all { Triple(it.getString(0), it.getString(1), it.getString(2).orEmpty()) }
+        val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
+        val sorted = when (by) {
+            SongOrder.Title -> rows.sortedWith(compareBy(collator) { it.second })
+            SongOrder.Artist -> rows.sortedWith(compareBy<Triple<String, String, String>, String>(collator) { it.third }.thenBy(collator) { it.second })
+            SongOrder.Reversed -> rows.asReversed()
+        }
+        db.renumber(id, sorted.map { it.first })
+    }
+
     /** Applies [block] to playlist [id] in a transaction, then refreshes what is shown. */
     private fun change(id: Long, block: (SQLiteDatabase) -> Unit) {
         scope.launch {
@@ -150,6 +170,9 @@ class Playlists(private val store: Store, private val scope: CoroutineScope) {
 }
 
 /** Song ids of playlist [id], in order. */
+/** How the songs of a playlist can be put in order at once: by title, by artist, or turned around. */
+enum class SongOrder { Title, Artist, Reversed }
+
 private fun SQLiteDatabase.order(id: Long): List<String> =
     rawQuery("SELECT song_id FROM playlist_songs WHERE playlist_id = ? ORDER BY position", arrayOf(id.toString()))
         .all { it.getString(0) }
