@@ -53,7 +53,6 @@ import app.hihu.views.shared.FloatingIconButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import app.hihu.views.chrome.CommonSongItems
-import app.hihu.views.chrome.ConfirmDialog
 import app.hihu.views.chrome.LocalSongActions
 import app.hihu.views.chrome.MenuItem
 import app.hihu.views.chrome.NameDialog
@@ -85,7 +84,6 @@ fun PlaylistScreen(
     val songs by remember(id) { playlists.songs(id) }.collectAsStateWithLifecycle(initialValue = null)
     val summary = all.firstOrNull { it.id == id }
     var renaming by rememberSaveable { mutableStateOf(false) }
-    var deleting by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     // While songs are being chosen, their bar takes the top and the floating buttons step aside.
@@ -196,7 +194,9 @@ fun PlaylistScreen(
                     }
                     MenuItem(R.string.playlist_delete) {
                         menuOpen = false
-                        deleting = true
+                        // Deleted at once: the library it goes back to offers to undo it.
+                        playlists.delete(id)
+                        onBack()
                     }
                 }
             }
@@ -213,18 +213,6 @@ fun PlaylistScreen(
                 renaming = false
             },
             onDismiss = { renaming = false },
-        )
-    }
-    if (deleting && summary != null) {
-        ConfirmDialog(
-            message = stringResource(R.string.playlist_delete_confirm, summary.name),
-            confirm = R.string.delete,
-            onConfirm = {
-                deleting = false
-                playlists.delete(id)
-                onBack()
-            },
-            onDismiss = { deleting = false },
         )
     }
 }

@@ -1,6 +1,9 @@
 package app.hihu.views.screens
 
-import app.hihu.views.chrome.ConfirmDialog
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import app.hihu.views.chrome.NameDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.semantics.semantics
@@ -143,89 +146,122 @@ fun LibraryScreen(
         else -> stringResource(sectionLabel(section))
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenTitle(
-            title,
-            onSettings = onSettings,
-            modifier = Modifier.padding(top = m.titleGap),
-            onBack = section?.let { { onSection(null) } },
-            onSearch = when (searching || section == LibrarySection.Stats) {
-                true -> null
-                false -> ({ searching = true })
-            },
-        )
-        // The statistics are not narrowed by text, so the field hides there.
-        if (searching && section != LibrarySection.Stats) {
-            FilterField(
-                text = query,
-                onTextChange = { query = it },
-                onClose = {
-                    searching = false
-                    query = ""
+    val snackbar = remember { SnackbarHostState() }
+    DeletedSnackbar(playlists, snackbar)
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            ScreenTitle(
+                title,
+                onSettings = onSettings,
+                modifier = Modifier.padding(top = m.titleGap),
+                onBack = section?.let { { onSection(null) } },
+                onSearch = when (searching || section == LibrarySection.Stats) {
+                    true -> null
+                    false -> ({ searching = true })
                 },
-                modifier = Modifier.padding(horizontal = m.gapLg, vertical = m.gapSm),
             )
+            // The statistics are not narrowed by text, so the field hides there.
+            if (searching && section != LibrarySection.Stats) {
+                FilterField(
+                    text = query,
+                    onTextChange = { query = it },
+                    onClose = {
+                        searching = false
+                        query = ""
+                    },
+                    modifier = Modifier.padding(horizontal = m.gapLg, vertical = m.gapSm),
+                )
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(topStart = m.radiusSheet, topEnd = m.radiusSheet),
+                modifier = Modifier.fillMaxSize().padding(top = m.gapMd),
+            ) {
+                // Each page keeps what was picked in it, like the period or the scroll, while another is shown.
+                sections.SaveableStateProvider(section?.name ?: "overview") { when (section) {
+                    null -> {
+                        val all by playlists.all.collectAsStateWithLifecycle()
+                        val sorting = rememberSorting(preferences, SortedList.Playlists)
+                        val shown = remember(all, query, sorting.current) { all.matching(query) { it.name }.sortedFor(sorting.current) }
+                        val hearted by favorites.songs.collectAsStateWithLifecycle()
+                        val saved by downloads.songs.collectAsStateWithLifecycle()
+                        val signedIn by account.status.collectAsStateWithLifecycle()
+                        val counts = mapOf(LibrarySection.Favorites to hearted.size, LibrarySection.Downloads to saved.size)
+                        // The account's library only shows while signed in; signing in is in Settings.
+                        val parts = LibrarySection.entries.filter { it != LibrarySection.Account || signedIn is AccountStatus.SignedIn }
+                        PlaylistList(
+                            shown, query, sorting, padding, onOpenPlaylist, onNewPlaylist, onImportPlaylist,
+                            onRename = { id, name -> playlists.rename(id, name) },
+                            onDelete = { ids -> playlists.delete(ids) },
+                        ) {
+                            item(key = "collections") { SubTitle(stringResource(R.string.library_collections)) }
+                            items(parts, key = { "part-${it.name}" }) { part -> CollectionRow(part, counts[part]) { onSection(part) } }
+                            item(key = "playlists") { SubTitle(stringResource(R.string.section_playlists)) }
+                        }
+                    }
+                    LibrarySection.Account -> AccountLibrary(account, query, padding, onOpenCollection, onSignIn)
+                    LibrarySection.Favorites -> {
+                        val songs by favorites.songs.collectAsStateWithLifecycle()
+                        SavedSongs(songs, query, stringResource(R.string.favorites_empty), playback, now, padding, rememberSorting(preferences, SortedList.Favorites))
+                    }
+                    LibrarySection.Downloads -> {
+                        val songs by downloads.songs.collectAsStateWithLifecycle()
+                        SavedSongs(songs, query, stringResource(R.string.downloads_empty), playback, now, padding, rememberSorting(preferences, SortedList.Downloads))
+                    }
+                    LibrarySection.Cached -> {
+                        LaunchedEffect(Unit) { autoLists.loadCached() }
+                        when (val songs = autoLists.cached.collectAsStateWithLifecycle().value) {
+                            null -> SkeletonRows()
+                            else -> SavedSongs(songs, query, stringResource(R.string.cached_empty), playback, now, padding)
+                        }
+                    }
+                    LibrarySection.Top -> {
+                        LaunchedEffect(Unit) { autoLists.loadTop() }
+                        when (val songs = autoLists.top.collectAsStateWithLifecycle().value) {
+                            null -> SkeletonRows()
+                            else -> SavedSongs(songs, query, stringResource(R.string.top_empty), playback, now, padding)
+                        }
+                    }
+                    LibrarySection.History -> {
+                        val songs by history.recent.collectAsStateWithLifecycle()
+                        SavedSongs(songs, query, stringResource(R.string.history_empty), playback, now, padding, onForget = history::forget)
+                    }
+                    LibrarySection.Stats -> StatsPane(listening, playback, padding)
+                    LibrarySection.Device -> DeviceSongs(library, query, playback, now, padding, rememberSorting(preferences, SortedList.Device))
+                } }
+            }
         }
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = RoundedCornerShape(topStart = m.radiusSheet, topEnd = m.radiusSheet),
-            modifier = Modifier.fillMaxSize().padding(top = m.gapMd),
-        ) {
-            // Each page keeps what was picked in it, like the period or the scroll, while another is shown.
-            sections.SaveableStateProvider(section?.name ?: "overview") { when (section) {
-                null -> {
-                    val all by playlists.all.collectAsStateWithLifecycle()
-                    val sorting = rememberSorting(preferences, SortedList.Playlists)
-                    val shown = remember(all, query, sorting.current) { all.matching(query) { it.name }.sortedFor(sorting.current) }
-                    val hearted by favorites.songs.collectAsStateWithLifecycle()
-                    val saved by downloads.songs.collectAsStateWithLifecycle()
-                    val signedIn by account.status.collectAsStateWithLifecycle()
-                    val counts = mapOf(LibrarySection.Favorites to hearted.size, LibrarySection.Downloads to saved.size)
-                    // The account's library only shows while signed in; signing in is in Settings.
-                    val parts = LibrarySection.entries.filter { it != LibrarySection.Account || signedIn is AccountStatus.SignedIn }
-                    PlaylistList(
-                        shown, query, sorting, padding, onOpenPlaylist, onNewPlaylist, onImportPlaylist,
-                        onRename = { id, name -> playlists.rename(id, name) },
-                        onDelete = { ids -> playlists.delete(ids) },
-                    ) {
-                        item(key = "collections") { SubTitle(stringResource(R.string.library_collections)) }
-                        items(parts, key = { "part-${it.name}" }) { part -> CollectionRow(part, counts[part]) { onSection(part) } }
-                        item(key = "playlists") { SubTitle(stringResource(R.string.section_playlists)) }
-                    }
-                }
-                LibrarySection.Account -> AccountLibrary(account, query, padding, onOpenCollection, onSignIn)
-                LibrarySection.Favorites -> {
-                    val songs by favorites.songs.collectAsStateWithLifecycle()
-                    SavedSongs(songs, query, stringResource(R.string.favorites_empty), playback, now, padding, rememberSorting(preferences, SortedList.Favorites))
-                }
-                LibrarySection.Downloads -> {
-                    val songs by downloads.songs.collectAsStateWithLifecycle()
-                    SavedSongs(songs, query, stringResource(R.string.downloads_empty), playback, now, padding, rememberSorting(preferences, SortedList.Downloads))
-                }
-                LibrarySection.Cached -> {
-                    LaunchedEffect(Unit) { autoLists.loadCached() }
-                    when (val songs = autoLists.cached.collectAsStateWithLifecycle().value) {
-                        null -> SkeletonRows()
-                        else -> SavedSongs(songs, query, stringResource(R.string.cached_empty), playback, now, padding)
-                    }
-                }
-                LibrarySection.Top -> {
-                    LaunchedEffect(Unit) { autoLists.loadTop() }
-                    when (val songs = autoLists.top.collectAsStateWithLifecycle().value) {
-                        null -> SkeletonRows()
-                        else -> SavedSongs(songs, query, stringResource(R.string.top_empty), playback, now, padding)
-                    }
-                }
-                LibrarySection.History -> {
-                    val songs by history.recent.collectAsStateWithLifecycle()
-                    SavedSongs(songs, query, stringResource(R.string.history_empty), playback, now, padding, onForget = history::forget)
-                }
-                LibrarySection.Stats -> StatsPane(listening, playback, padding)
-                LibrarySection.Device -> DeviceSongs(library, query, playback, now, padding, rememberSorting(preferences, SortedList.Device))
-            } }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(padding))
+    }
+}
+
+/**
+ * Offers to undo the last playlist deletion for a few seconds. One deleted a while ago, while the
+ * library was not showing, is let go without asking.
+ */
+@Composable
+private fun DeletedSnackbar(playlists: Playlists, snackbar: SnackbarHostState) {
+    val deleted by playlists.deleted.collectAsStateWithLifecycle()
+    val one = deleted?.names?.singleOrNull()?.let { stringResource(R.string.playlist_deleted, it) }
+    val many = deleted?.names?.size?.let { pluralStringResource(R.plurals.playlists_deleted, it, it) }
+    val undo = stringResource(R.string.undo)
+    LaunchedEffect(deleted) {
+        val shown = deleted ?: return@LaunchedEffect
+        if (System.currentTimeMillis() - shown.at > UNDO_STALE_MS) {
+            playlists.forgetDeleted()
+            return@LaunchedEffect
+        }
+        snackbar.currentSnackbarData?.dismiss()
+        val result = snackbar.showSnackbar(one ?: many.orEmpty(), actionLabel = undo, duration = SnackbarDuration.Short)
+        when (result == SnackbarResult.ActionPerformed) {
+            true -> playlists.undoDelete()
+            false -> if (playlists.deleted.value === shown) playlists.forgetDeleted()
         }
     }
 }
+
+/** How long after a deletion its undo is still offered, should the library show only later. */
+private const val UNDO_STALE_MS = 10_000L
 
 private fun sectionLabel(section: LibrarySection): Int = when (section) {
     LibrarySection.Account -> R.string.section_account
@@ -320,9 +356,11 @@ private fun PlaylistList(
         }
     }
     var renaming by rememberSaveable { mutableStateOf<Long?>(null) }
-    var deleting by rememberSaveable { mutableStateOf(listOf<Long>()) }
     Column(Modifier.fillMaxSize()) {
-        if (choosing) PlaylistSelectionBar(present.size, onDone = { chosen = emptyList() }, onDelete = { deleting = present.map { it.id } })
+        if (choosing) PlaylistSelectionBar(present.size, onDone = { chosen = emptyList() }, onDelete = {
+            onDelete(present.map { it.id })
+            chosen = emptyList()
+        })
         LazyColumn(Modifier.weight(1f), contentPadding = padding) {
             above()
             item(key = "new") { ActionRow(Icons.add, R.string.playlist_new, onNew) }
@@ -394,7 +432,8 @@ private fun PlaylistList(
                             }
                             MenuItem(R.string.playlist_delete) {
                                 open = false
-                                deleting = listOf(playlist.id)
+                                onDelete(listOf(playlist.id))
+                                chosen = chosen - playlist.id
                             }
                         }
                     }
@@ -414,22 +453,6 @@ private fun PlaylistList(
                 renaming = null
             },
             onDismiss = { renaming = null },
-        )
-    }
-    if (deleting.isNotEmpty()) {
-        val message = when (val one = deleting.singleOrNull()?.let { id -> playlists.firstOrNull { it.id == id } }) {
-            null -> pluralStringResource(R.plurals.playlists_delete_confirm, deleting.size, deleting.size)
-            else -> stringResource(R.string.playlist_delete_confirm, one.name)
-        }
-        ConfirmDialog(
-            message = message,
-            confirm = R.string.delete,
-            onConfirm = {
-                onDelete(deleting)
-                chosen = chosen - deleting.toSet()
-                deleting = emptyList()
-            },
-            onDismiss = { deleting = emptyList() },
         )
     }
 }

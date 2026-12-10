@@ -265,7 +265,7 @@
     <string name="playlist_name">Nama playlist</string>
     <string name="playlist_rename">Ganti nama</string>
     <string name="playlist_delete">Hapus playlist</string>
-    <string name="playlist_delete_confirm">Hapus “%1$s”? Lagunya tetap ada di sumber aslinya.</string>
+    <string name="playlist_deleted">“%1$s” dihapus</string>
     <string name="playlist_empty">Playlist ini kosong. Tambah lagu lewat menu lagu.</string>
     <string name="create">Buat</string>
     <string name="save">Simpan</string>
@@ -328,8 +328,9 @@
     <string name="select_songs">Pilih lagu</string>
     <string name="select_done">Selesai memilih</string>
     <string name="select_playlists">Pilih playlist</string>
-    <plurals name="playlists_delete_confirm">
-        <item quantity="other">Hapus %d playlist? Lagunya tetap ada di sumber aslinya.</item>
+    <plurals name="playlists_deleted">
+        <item quantity="one">%d playlist dihapus</item>
+        <item quantity="other">%d playlist dihapus</item>
     </plurals>
     <plurals name="selected_count">
         <item quantity="other">%d dipilih</item>
