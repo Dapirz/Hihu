@@ -83,9 +83,13 @@ class SongChapters(
         }
     }
 
-    /** Keeps the chapters of the downloaded [song], fetched now if need be; a short track keeps none. */
+    /**
+     * Keeps the chapters of the downloaded [song], fetched now if need be. A short track keeps none,
+     * and so does one of unknown length, most often a short one from a feed: fetching each of those
+     * would hold up the other downloads' extras.
+     */
     suspend fun keep(song: Song) {
-        if (song.live || song.durationMs in 1 until MIN_LENGTH_MS) return
+        if (song.live || song.durationMs < MIN_LENGTH_MS) return
         if (savedOf(song.id) != null) return
         val chapters = cache.get(song.id) ?: source.chapters(song)
         store.run { db ->
@@ -94,7 +98,7 @@ class SongChapters(
                 null,
                 ContentValues().apply {
                     put("song_id", song.id)
-                    put("chapters", chapters.joinToString("\n") { "${it.startMs}\t${it.title.replace('\n', ' ')}" })
+                    put("chapters", chapters.joinToString("\n") { "${it.startMs}\t${it.title.replace(LINE_BREAK, " ")}" })
                     put("saved_at", System.currentTimeMillis())
                 },
                 SQLiteDatabase.CONFLICT_REPLACE,
@@ -131,5 +135,7 @@ class SongChapters(
         const val MAX_CACHED = 50
         /** Shorter tracks are taken to be songs, which have no chapters worth looking for. */
         const val MIN_LENGTH_MS = 8 * 60_000L
+        /** Anything that would split a kept title over lines, as they are read back line by line. */
+        val LINE_BREAK = Regex("[\r\n]")
     }
 }
