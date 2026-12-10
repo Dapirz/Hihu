@@ -185,7 +185,7 @@ class HihuApplication : Application() {
             // covers what it lacks, and the files on the phone, which YouTube Music does not know.
             streamQuality = streamQuality,
             lyrics = SongLyrics(FirstLyrics(listOf(youtube, Lrclib(versionName()))), playback, store, scope),
-            chapters = SongChapters(youtube, playback, scope),
+            chapters = SongChapters(youtube, playback, store, scope),
             explore = Explore(youtube, youtube, scope),
             home = Home(youtube, youtube, history, favorites, hidden.rule, scope),
             recentSources = RecentSources(store, playlists, scope),
@@ -208,6 +208,7 @@ class HihuApplication : Application() {
         DownloadExtras(
             downloads = downloads,
             lyrics = state.lyrics,
+            chapters = state.chapters,
             preferences = preferences,
             keepCover = { keepCover(this, it) },
             forgetCover = { forgetCover(this, it) },

@@ -43,7 +43,7 @@ class HihuDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VER
 
     private companion object {
         const val NAME = "hihu.db"
-        const val VERSION = 10
+        const val VERSION = 11
 
         val SCHEMA = listOf(
             """
@@ -202,6 +202,17 @@ class HihuDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VER
                     song_id TEXT NOT NULL REFERENCES songs(id),
                     ms INTEGER NOT NULL,
                     PRIMARY KEY (day, song_id)
+                )
+                """,
+            ),
+            11 to listOf(
+                // The chapters of downloaded songs, so they show offline: "milliseconds<TAB>title",
+                // one per line; empty when the song has none.
+                """
+                CREATE TABLE saved_chapters (
+                    song_id TEXT PRIMARY KEY,
+                    chapters TEXT NOT NULL,
+                    saved_at INTEGER NOT NULL
                 )
                 """,
             ),

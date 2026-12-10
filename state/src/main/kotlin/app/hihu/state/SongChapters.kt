@@ -1,5 +1,7 @@
 package app.hihu.state
 
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import android.util.LruCache
 import app.hihu.music.Chapter
@@ -29,11 +31,13 @@ data class ChaptersState(val songId: String? = null, val chapters: List<Chapter>
 /**
  * Finds the chapters of the song playing, only for tracks of at least [MIN_LENGTH_MS] and only
  * while the player shows ([setVisible]). Each song is asked for once; a song played again, with
- * chapters or without, comes from memory.
+ * chapters or without, comes from memory. A downloaded song's chapters are kept in the database
+ * ([keep]), so they show offline too.
  */
 class SongChapters(
     private val source: ChapterSource,
     private val playback: Playback,
+    private val store: Store,
     private val scope: CoroutineScope,
 ) {
     private val _state = MutableStateFlow(ChaptersState())
@@ -67,7 +71,7 @@ class SongChapters(
         if (song.live || length < MIN_LENGTH_MS) return
         job = scope.launch {
             val chapters = try {
-                source.chapters(song)
+                savedOf(song.id) ?: source.chapters(song)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -77,6 +81,49 @@ class SongChapters(
             cache.put(song.id, chapters)
             if (_state.value.songId == song.id) _state.value = ChaptersState(song.id, chapters)
         }
+    }
+
+    /** Keeps the chapters of the downloaded [song], fetched now if need be; a short track keeps none. */
+    suspend fun keep(song: Song) {
+        if (song.live || song.durationMs in 1 until MIN_LENGTH_MS) return
+        if (savedOf(song.id) != null) return
+        val chapters = cache.get(song.id) ?: source.chapters(song)
+        store.run { db ->
+            db.insertWithOnConflict(
+                "saved_chapters",
+                null,
+                ContentValues().apply {
+                    put("song_id", song.id)
+                    put("chapters", chapters.joinToString("\n") { "${it.startMs}\t${it.title.replace('\n', ' ')}" })
+                    put("saved_at", System.currentTimeMillis())
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+    }
+
+    /** Lets go of the kept chapters of the song [songId], once its download is removed. */
+    suspend fun forget(songId: String) {
+        store.run { db -> db.delete("saved_chapters", "song_id = ?", arrayOf(songId)) }
+    }
+
+    /** Lets go of the kept chapters of every song but [songIds], the ones still downloaded. */
+    suspend fun forgetAllBut(songIds: Set<String>) {
+        store.transaction { db ->
+            val kept = db.rawQuery("SELECT song_id FROM saved_chapters", null).all { it.getString(0) }
+            kept.filterNot { it in songIds }.forEach { db.delete("saved_chapters", "song_id = ?", arrayOf(it)) }
+        }
+    }
+
+    /** The chapters kept for [songId], none included, or null when nothing is kept. */
+    private suspend fun savedOf(songId: String): List<Chapter>? = store.run { db ->
+        db.rawQuery("SELECT chapters FROM saved_chapters WHERE song_id = ?", arrayOf(songId)).all { row ->
+            row.getString(0).lineSequence().mapNotNull { line ->
+                val tab = line.indexOf('\t')
+                if (tab < 0) return@mapNotNull null
+                line.substring(0, tab).toLongOrNull()?.let { Chapter(it, line.substring(tab + 1)) }
+            }.toList()
+        }.firstOrNull()
     }
 
     private companion object {

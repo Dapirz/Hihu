@@ -11,13 +11,14 @@ import kotlinx.coroutines.launch
 
 /**
  * Keeps on the phone what a downloaded song shows besides its sound: its cover and its lyrics,
- * each when its setting is on, so the song looks the same offline. They are kept once a download
+ * each when its setting is on, and the chapters of a long track, so the song looks the same offline. They are kept once a download
  * is done, for downloads made before this existed too, and let go when the download is removed.
  * [keepCover], [forgetCover] and [sweepCovers] come from the app, since covers are the views' own cache.
  */
 class DownloadExtras(
     private val downloads: Downloads,
     private val lyrics: SongLyrics,
+    private val chapters: SongChapters,
     private val preferences: Preferences,
     private val keepCover: suspend (uri: String) -> Unit,
     private val forgetCover: (uri: String) -> Unit,
@@ -70,6 +71,7 @@ class DownloadExtras(
         val songs = downloads.songs.value
         try {
             lyrics.forgetAllBut(songs.mapTo(HashSet(), Song::id))
+            chapters.forgetAllBut(songs.mapTo(HashSet(), Song::id))
             sweepCovers(songs.mapNotNullTo(HashSet(), Song::artworkUri))
         } catch (e: CancellationException) {
             throw e
@@ -109,6 +111,14 @@ class DownloadExtras(
                 Log.w(TAG, "downloads: cannot keep the lyrics", e)
             }
         }
+        // A few lines of text, kept with no setting of their own.
+        try {
+            chapters.keep(song)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "downloads: cannot keep the chapters", e)
+        }
     }
 
     /** Lets go of what was kept for [song]; its cover stays while another download shows it. */
@@ -116,6 +126,7 @@ class DownloadExtras(
         handled -= song.id
         try {
             lyrics.forget(song.id)
+            chapters.forget(song.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
