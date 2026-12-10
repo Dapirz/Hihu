@@ -12,9 +12,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Where the music comes out now: Bluetooth before USB before a wired headset before the phone's
- * speaker, as Android routes media when several are connected. Follows devices as they come and go
- * for as long as the app runs.
+ * Where the music most likely comes out now: Bluetooth before USB before a wired headset before
+ * the phone's speaker, which is how Android usually routes media when several are connected. Follows
+ * devices as they come and go for as long as the app runs.
  */
 class AudioOutputs(context: Context) {
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -41,7 +41,8 @@ class AudioOutputs(context: Context) {
     private fun pick(): AudioOutput {
         val outputs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
         for ((kind, types) in RANKED) {
-            val device = outputs.firstOrNull { it.type in types } ?: continue
+            // Of two of a kind, like a pair of hearing aids, the same one is picked every time.
+            val device = outputs.filter { it.type in types }.minByOrNull { it.address } ?: continue
             val name = device.productName?.toString()?.trim().orEmpty()
             // A Bluetooth device is told apart by its address, so two pairs of earbuds keep their own.
             val id = device.address.takeIf { it.isNotBlank() } ?: name
