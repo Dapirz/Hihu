@@ -3,6 +3,8 @@ package app.hihu.music.youtube
 import app.hihu.music.AccountProfile
 import app.hihu.music.AudioQuality
 import app.hihu.music.Chart
+import app.hihu.music.Chapter
+import app.hihu.music.ChapterSource
 import app.hihu.music.Collection
 import app.hihu.music.ContentUnavailable
 import app.hihu.music.ForeignTrack
@@ -81,10 +83,13 @@ class YouTubeMusic(
     private val quality: (uri: String) -> AudioQuality = { AudioQuality.Normal },
     /** The quality a song is downloaded in, read as each download starts. */
     private val downloadQuality: () -> AudioQuality = { AudioQuality.Normal },
-) : MusicSearch, MusicBrowse, MusicRadio, MusicCharts, MusicFeed, PlaylistLinks, LyricsProvider, MusicAccount, MusicVersions, SongLoudness, StreamResolver {
+) : MusicSearch, MusicBrowse, MusicRadio, MusicCharts, MusicFeed, PlaylistLinks, LyricsProvider, ChapterSource, MusicAccount, MusicVersions, SongLoudness, StreamResolver {
 
     private val service = ServiceList.YouTube
     private val resolved = ConcurrentHashMap<String, Cached>()
+
+    /** The chapters of each video opened, by id, kept from opening it so they need no request of their own. */
+    private val chaptersOf = ConcurrentHashMap<String, List<Chapter>>()
 
     /** Whether each video id seen is a music video (true) or a song (false). */
     private val kinds = ConcurrentHashMap<String, Boolean>()
@@ -213,6 +218,28 @@ class YouTubeMusic(
     override suspend fun lyrics(song: Song): Lyrics? {
         if (!song.uri.startsWith("$SCHEME://")) return null
         return io { feed.lyrics(song.uri.removePrefix("$SCHEME://")) }
+    }
+
+    override suspend fun chapters(song: Song): List<Chapter> {
+        if (!song.uri.startsWith("$SCHEME://")) return emptyList()
+        val id = LiveStreams.plain(song.uri).removePrefix("$SCHEME://")
+        chaptersOf[id]?.let { return it }
+        return io { keepChapters(id, StreamInfo.getInfo(service, "$WATCH_URL$id")) }
+    }
+
+    /** Keeps the chapters [info] marks for [id], at most [CHAPTERS_KEPT] videos' worth, and returns them. */
+    private fun keepChapters(id: String, info: StreamInfo): List<Chapter> {
+        val chapters = info.streamSegments.orEmpty()
+            .map { Chapter(it.startTimeSeconds * 1000L, it.title.orEmpty().trim()) }
+            .filter { it.title.isNotEmpty() }
+            .sortedBy { it.startMs }
+            .distinctBy { it.startMs }
+            // One chapter is no split at all.
+            .takeIf { it.size > 1 }
+            .orEmpty()
+        if (chaptersOf.size >= CHAPTERS_KEPT) chaptersOf.clear()
+        chaptersOf[id] = chapters
+        return chapters
     }
 
     override suspend fun matchSong(track: ForeignTrack): SongMatch? {
@@ -514,6 +541,7 @@ class YouTubeMusic(
         if (!live) resolved[key]?.takeIf { it.expiresAt > now }?.let { return it.stream }
 
         val info = StreamInfo.getInfo(service, "$WATCH_URL$id")
+        runCatching { keepChapters(id, info) }
         if (info.streamType == StreamType.LIVE_STREAM) {
             // Only the Apple client's playlist keeps the sound apart from the picture.
             val playlist = info.hlsUrl.takeIf { it.isNotEmpty() } ?: error("youtube: no live stream for $id")
@@ -554,6 +582,8 @@ class YouTubeMusic(
         const val LIVE_TTL_MS = 30L * 60 * 1000
         /** How many pages in a row may come out empty after filtering before a list is taken to end. */
         const val SKIPPED_PAGES = 3
+        /** How many videos' chapters are kept in memory before they are all let go. */
+        const val CHAPTERS_KEPT = 50
     }
 
     /**
