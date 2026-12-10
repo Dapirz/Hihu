@@ -22,3 +22,4 @@ references/ui/*.webp
 # The editor's own files and the Java language server's build output.
 .vscode/
 bin/
+__pycache__/

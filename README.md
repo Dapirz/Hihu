@@ -121,7 +121,7 @@ Built with Kotlin, Jetpack Compose and Media3.
   A whole album, an artist's songs or a playlist downloads from its page's menu.
 - Optionally, every song you heart is downloaded, over Wi-Fi only or on mobile data too, and a
   playlist can be kept downloaded, so songs added to it later download on Wi-Fi as well.
-- A downloaded song keeps its cover and lyrics for offline too. Downloads stay inside Hihu.
+- A downloaded song keeps its cover, lyrics and chapters for offline too. Downloads stay inside Hihu.
 - Songs played lately are kept on the phone, up to 200 MB, so playing them again uses no data.
 
 ### Lyrics

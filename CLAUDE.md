@@ -20,8 +20,8 @@ state/          app-wide state holders and all async work: Playback, Library, Se
                 AccountLikes (signed in, a heart is also liked on the account, one way, through a queue),
                 HiddenSongs (songs and artists never to come up again in a radio or on Home),
                 Listening (how long each song is heard per day, and the statistics and streak from it), LikedDownloads
-                (hearted songs downloaded, over Wi-Fi or mobile data too), DownloadExtras (a download's cover and
-                lyrics kept for offline), KeptPlaylists (playlists kept downloaded in full, on Wi-Fi),
+                (hearted songs downloaded, over Wi-Fi or mobile data too), DownloadExtras (a download's cover,
+                lyrics and chapters kept for offline), KeptPlaylists (playlists kept downloaded in full, on Wi-Fi),
                 BugReport (the log a user shares for a bug), SleepTimer, SoundEffects (the phone's
                 equalizer, asked once at start, with choices kept per output, which the service follows), AutoLists (the songs kept
                 from streaming, behind KeptStreams, and the top 50), StreamQuality (the quality each stream opens in,
@@ -120,7 +120,8 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 `scripts/uitest.py` drives Hihu over adb and checks the main flows (Settings groups, playlists,
-sorting, removing songs, chapters, jump buttons, sleep at a chapter's end). It runs on the first
+sorting, removing songs, search, the equalizer, lyrics buttons, the queue, chapters, jump
+buttons, sleep at a chapter's end). It runs on the first
 emulator by default; `--queue` adds the tests that replace the queue, `--list` shows them all.
 Run it with `python -I` after a change, extend it when a flow is added, and test by hand only
 what it cannot judge (how something sounds or looks). Hihu must be in English on the device.

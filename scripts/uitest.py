@@ -27,8 +27,13 @@ import time
 PACKAGE = "app.hihu"
 # The names of what the tests create start with this, so a run left half way can be cleaned up.
 PREFIX = "UiTest"
-LONG_MIX_QUERY = "lofi hip hop mix 1 hour"
+LONG_MIX_QUERY = "lofi hip hop mix beats to relax study to part 1"
 LONG_MIX_TITLE = r"relax/study to \(Part 1\)"
+# A song with timed lyrics in Hangul, so both the timing and the Latin letters buttons show.
+LYRICS_QUERY = "iu blueming"
+LYRICS_TITLE = r"^Blueming$"
+# Something to search for whose songs, albums and artist YouTube Music always has.
+SEARCH_QUERY = "radiohead"
 
 
 class Fail(Exception):
@@ -195,6 +200,12 @@ def home(d):
             time.sleep(4)
     d.tap(r"^Library$")
     time.sleep(1)
+    # The tab keeps a page opened from it, like Downloads: back out to the Library itself.
+    for _ in range(4):
+        if [n for n in d.find(r"^Library$") if n[2] < d.height // 8]:
+            return
+        d.key(4)
+    raise Fail("cannot get back to the Library")
 
 
 def open_settings(d):
@@ -382,26 +393,40 @@ def test_remove(d):
         delete_playlists_named(d, "^%s$" % name)
 
 
-def play_long_mix(d):
+def search_for(d, query, kind):
+    """Searches YouTube Music for [query] among [kind] (Songs, Videos, Albums, Artists)."""
     home(d)
     d.tap(r"^Search$")
-    d.tap(r"^Videos$")
+    d.tap("^%s$" % kind)
     # The field may still hold the last search: empty it by hand, as Clear can leave it unfocused.
-    d.tap(r"^Songs, artists|^lofi")
-    d.key("KEYCODE_MOVE_END")
-    d.shell("input keyevent " + " ".join(["KEYCODE_DEL"] * 60))
-    d.type(LONG_MIX_QUERY)
+    field = d.find(r"^Songs, artists$") or [n for n in d.find(r".") if n[2] < d.height // 5 and n[0] not in ("Search", "Settings")]
+    check(field, "no search field")
+    d.tap(field[0])
+    # The keyboard sometimes drops a letter typed while it opens: typed again until the field holds it.
+    for _ in range(3):
+        d.key("KEYCODE_MOVE_END")
+        d.shell("input keyevent " + " ".join(["KEYCODE_DEL"] * 60))
+        time.sleep(0.5)
+        d.type(query)
+        if d.find("^%s$" % re.escape(query)):
+            break
     d.key(66)
-    # A result in the list, not the same title in the mini player below it.
-    hits = []
+
+
+def result(d, pattern):
+    """A search result matching [pattern] in the list, not the same title in the mini player below."""
     for _ in range(6):
         time.sleep(2)
-        hits = [n for n in d.find(LONG_MIX_TITLE) if d.height // 5 < n[2] < d.height * 2 // 3]
+        hits = [n for n in d.find(pattern) if d.height // 5 < n[2] < d.height * 2 // 3]
         if hits:
-            break
+            return hits[0]
         d.scroll()
-    check(hits, "no search result for the mix")
-    d.tap(hits[0])
+    raise Fail("no search result for %s" % pattern)
+
+
+def play_long_mix(d):
+    search_for(d, LONG_MIX_QUERY, "Videos")
+    d.tap(result(d, LONG_MIX_TITLE))
     # The mini player takes the mix once it has loaded.
     deadline = time.time() + 20
     mini = []
@@ -434,10 +459,11 @@ def test_player(d):
     start = d.position_ms()
     d.tap(r"^Ahead 10 seconds$")
     ahead = d.position_ms()
-    check(8000 <= ahead - start <= 14000, "ahead moved %d ms" % (ahead - start))
+    # Playing on between the readings, a slow device adds a few seconds to each jump.
+    check(8000 <= ahead - start <= 15000, "ahead moved %d ms" % (ahead - start))
     d.tap(r"^Back 10 seconds$")
     back = d.position_ms()
-    check(-11000 <= back - ahead <= -7000, "back moved %d ms" % (back - ahead))
+    check(-11000 <= back - ahead <= -5000, "back moved %d ms" % (back - ahead))
     d.tap(chapter)
     d.wait(r"^Chapters$")
     times = [n for n in d.find(r"^\d+:\d\d$") if n[1] < d.width // 4]
@@ -475,14 +501,165 @@ def test_sleep_chapter(d):
     check(abs(stop - end) <= 3000, "paused at %d ms, the chapter ends at %d ms" % (stop, end))
 
 
+def test_search(d):
+    """Search: songs, albums and the artist come up for each kind, and the search is kept as recent."""
+    search_for(d, SEARCH_QUERY, "Songs")
+    check(not d.find(r"^Couldn't reach"), "search failed")
+    result(d, r"Radiohead")
+    d.shot("search-songs")
+    d.tap(r"^Albums$")
+    result(d, r"OK Computer|In Rainbows|Kid A|The Bends|Pablo Honey|Amnesiac|Hail to the Thief|A Moon Shaped Pool")
+    d.tap(r"^Artists$")
+    result(d, r"^Radiohead$")
+    # Emptied, the field shows the recent searches; this one is taken off them again.
+    d.tap(d.top(r"^Clear$"))
+    remove = d.wait(r"^Remove %s$" % SEARCH_QUERY)
+    d.tap(remove)
+    d.gone(r"^Remove %s$" % SEARCH_QUERY)
+
+
+def test_equalizer(d):
+    """Settings: the equalizer opens with its bands, and its switch turns them on and off."""
+    open_settings(d)
+    try:
+        row = d.scroll_to(r"^Equalizer$")
+    except Fail:
+        print("      (this device has no equalizer)")
+        d.key(4)
+        return
+    d.tap(row)
+    d.wait(r"Each speaker and headset keeps its own settings")
+    bands = d.find(r"^\d+ (k?Hz)$")
+    check(len(bands) >= 3, "the equalizer shows %d bands" % len(bands))
+    d.shot("equalizer")
+    switch = [n for n in d.find(r"^Equalizer$") if n[1] > d.width // 2]
+    check(switch, "no equalizer switch")
+    # Turned on and off again, so it ends as it was.
+    d.tap(switch[0])
+    d.tap(switch[0])
+    d.key(4)
+    d.key(4)
+
+
+def set_switch(d, label):
+    """Taps the Settings row [label], which turns its switch over."""
+    open_settings(d)
+    d.tap(d.scroll_to("^%s$" % label))
+    d.key(4)
+
+
+def open_player(d):
+    """Opens the player from the mini player, found by its play button above the tabs."""
+    button = [n for n in d.find(r"^(Play|Pause)$") if n[2] > d.height * 2 // 3]
+    check(button, "no mini player")
+    d.tap((button[-1][0], d.width // 3, button[-1][2]))
+    d.wait(r"^Queue$", timeout=15)
+
+
+def test_lyrics(d):
+    """Lyrics of a Korean song: timing moves and resets, and the Latin and timing buttons hide from Settings."""
+    search_for(d, LYRICS_QUERY, "Songs")
+    d.tap(result(d, LYRICS_TITLE))
+    time.sleep(3)
+    open_player(d)
+    ensure_playing(d)
+    d.tap(r"^Lyrics$")
+    d.wait(r"^Show the lyrics half a second later$", timeout=20)
+    d.wait(r"^Lyrics in Latin letters$")
+    d.shot("lyrics")
+    d.tap(r"^Show the lyrics half a second later$")
+    moved = d.wait(r"^Timing \+0[.,]5 s$")
+    d.tap(moved)
+    d.wait(r"^Timing$")
+    # Both buttons hidden from Settings, then shown again.
+    for label in ("Timing buttons", "Latin letters button"):
+        set_switch(d, label)
+    home(d)
+    open_player(d)
+    if not d.find(r"^Copy the lyrics$"):
+        d.tap(r"^Lyrics$")
+    d.wait(r"^Copy the lyrics$", timeout=10)
+    hidden_ok = not d.find(r"^Show the lyrics half a second later$") and not d.find(r"^Lyrics in Latin letters$")
+    for label in ("Timing buttons", "Latin letters button"):
+        set_switch(d, label)
+    check(hidden_ok, "the timing or Latin button still shows with its switch off")
+    home(d)
+    open_player(d)
+    if not d.find(r"^Copy the lyrics$"):
+        d.tap(r"^Lyrics$")
+    d.wait(r"^Show the lyrics half a second later$", timeout=10)
+    d.wait(r"^Lyrics in Latin letters$")
+    d.tap(r"^Lyrics$")
+
+
+def queue_titles(d):
+    """The titles in the open queue, top to bottom, as far as the screen shows them."""
+    nodes = d.nodes()
+    titles = []
+    for y in [n[2] for n in d.find(r"^Drag to reorder$", nodes)]:
+        row = sorted([n for n in nodes if abs(n[2] - y) < 60 and n[1] < d.width * 3 // 4
+                      and not re.match(r"^(More options|Drag to reorder)$", n[0])], key=lambda n: n[2])
+        if row:
+            titles.append(row[0][0])
+    return titles
+
+
+def test_queue(d):
+    """The queue: a song played next lands right after the one playing, and leaves again from its menu."""
+    # Paused, so the song playing cannot end and hand its place to the one added.
+    home(d)
+    pause = [n for n in d.find(r"^Pause$") if n[2] > d.height * 2 // 3]
+    if pause:
+        d.tap(pause[-1])
+    search_for(d, SEARCH_QUERY, "Songs")
+    result(d, r".")
+    # Not the song playing, which would only stay where it is.
+    nodes = d.nodes()
+    button = [n for n in d.find(r"^(Play|Pause)$", nodes) if n[2] > d.height * 2 // 3]
+    playing = {n[0] for n in nodes if button and abs(n[2] - button[-1][2]) < 80}
+    menu, title = None, None
+    for candidate in [n for n in d.find(r"^More options$", nodes) if d.height // 5 < n[2] < d.height * 2 // 3]:
+        row = sorted([n for n in nodes if abs(n[2] - candidate[2]) < 60 and n[1] < d.width * 3 // 4], key=lambda n: n[2])
+        if row and row[0][0] not in playing:
+            menu, title = candidate, row[0][0]
+            break
+    check(menu, "no song menu in the results")
+    d.tap(menu)
+    d.tap(r"^Play next$")
+    time.sleep(1)
+    home(d)
+    open_player(d)
+    d.tap(r"^Queue$")
+    d.wait(r"^Queue$")
+    time.sleep(1)
+    titles = queue_titles(d)
+    check(title in titles, "%s is not in the queue: %s" % (title, titles))
+    d.shot("queue")
+    # The queue opens with the song playing on top.
+    at = titles.index(title)
+    check(at == 1, "%s is at %d, not right after the song playing" % (title, at))
+    rows = d.find(r"^Drag to reorder$")
+    menus = [n for n in d.find(r"^More options$") if abs(n[2] - rows[at][2]) < 80]
+    check(menus, "no menu on the queued song")
+    d.tap(menus[0])
+    d.tap(r"^Remove from queue$")
+    time.sleep(1)
+    check(title not in queue_titles(d), "%s is still queued after Remove" % title)
+    d.key(4)
+
+
 TESTS = {
     "launch": (test_launch, False),
     "settings": (test_settings, False),
     "playlists": (test_playlists, False),
     "sort": (test_sort, False),
     "remove": (test_remove, False),
+    "search": (test_search, False),
+    "equalizer": (test_equalizer, False),
     "player": (test_player, True),
     "sleep": (test_sleep_chapter, True),
+    "lyrics": (test_lyrics, True),
+    "queue": (test_queue, True),
 }
 
 
