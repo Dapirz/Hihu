@@ -34,6 +34,9 @@ LYRICS_QUERY = "iu blueming"
 LYRICS_TITLE = r"^Blueming$"
 # Something to search for whose songs, albums and artist YouTube Music always has.
 SEARCH_QUERY = "radiohead"
+# A Japanese song whose lyrics have kanji, for the readings fetched with the dictionary.
+KANJI_QUERY = "yoasobi yoru ni kakeru"
+KANJI_TITLE = r"^夜に駆ける$|Yoru ni Kakeru|Racing Into The Night"
 
 
 class Fail(Exception):
@@ -262,7 +265,7 @@ def test_home(d):
     for _ in range(3):
         check(not d.find(r"^Couldn't load"), "Home did not load")
         d.scroll()
-    rows = d.find(r"^More options$")
+    rows = d.find(r"^More options( for .+)?$")
     d.shot("home")
     check(rows or len(d.nodes()) > 15, "Home shows nothing past its top")
     d.tap(r"^Home$")
@@ -285,7 +288,7 @@ def test_explore(d):
     check(not d.find(r"^Couldn't load"), "the mood %s did not load" % mood[0])
     d.key(4)
     d.scroll_to(r"^Trending in ")
-    check(len([n for n in d.find(r"^More options$") if n[2] < d.height * 3 // 4]) > 0 or d.find(r"^Play all$"), "the chart is empty")
+    check(len([n for n in d.find(r"^More options( for .+)?$") if n[2] < d.height * 3 // 4]) > 0 or d.find(r"^Play all$"), "the chart is empty")
 
 
 def test_downloads(d):
@@ -316,7 +319,7 @@ def delete_playlists_named(d, pattern):
             row = d.scroll_to(pattern, tries=6)
         except Fail:
             return
-        menus = [n for n in d.find(r"^More options$") if abs(n[2] - row[2]) < 80]
+        menus = [n for n in d.find(r"^More options( for .+)?$") if abs(n[2] - row[2]) < 80]
         check(menus, "no menu on the playlist row %s" % row[0])
         d.tap(menus[0])
         d.tap(r"^Delete playlist$")
@@ -331,7 +334,7 @@ def test_playlists(d):
     home(d)
     d.scroll_to("^%s$" % names[0])
     row = d.find("^%s$" % names[0])[0]
-    d.tap([n for n in d.find(r"^More options$") if abs(n[2] - row[2]) < 80][0])
+    d.tap([n for n in d.find(r"^More options( for .+)?$") if abs(n[2] - row[2]) < 80][0])
     d.tap(r"^Rename$")
     # The old name opens selected, so typing replaces it.
     d.type(PREFIX + "Renamed")
@@ -354,11 +357,12 @@ def test_playlists(d):
             if d.find(r"^2 playlists deleted$", nodes):
                 break
             check(time.time() < deadline, "no snackbar after deleting")
-        check(not d.find("^%s$" % re.escape(names[1]), nodes), "a deleted playlist still shows")
         if undo:
             d.tap(d.find(r"^Undo$", nodes)[0])
             d.scroll_to("^%s$" % re.escape(names[1]))
             d.scroll_to("^%s$" % re.escape(names[2]))
+    # The snackbar can come in the frame the rows are still leaving in, so they are waited for.
+    d.gone("^%s$" % re.escape(names[1]), timeout=5)
     d.gone(r"^2 playlists deleted$", timeout=12)
     home(d)
     for gone in names[1:]:
@@ -376,7 +380,7 @@ def add_from_history(d, playlist, count):
     home(d)
     d.tap(d.scroll_to(r"^History$"))
     d.wait(r"songs?$")
-    menus = [n for n in d.find(r"^More options$") if n[2] < d.height * 3 // 4][:count]
+    menus = [n for n in d.find(r"^More options( for .+)?$") if n[2] < d.height * 3 // 4][:count]
     check(len(menus) == count, "History needs %d songs, has %d on screen" % (count, len(menus)))
     titles = []
     for menu in menus:
@@ -394,7 +398,7 @@ def playlist_order(d):
     handles = [n[2] for n in d.find(r"^Drag to reorder$", nodes)]
     titles = []
     for y in handles:
-        row = [n for n in nodes if abs(n[2] - y) < 60 and n[1] < d.width * 3 // 4 and not re.match(r"^(More options|Drag to reorder)$", n[0])]
+        row = [n for n in nodes if abs(n[2] - y) < 60 and n[1] < d.width * 3 // 4 and not re.match(r"^(More options( for .+)?|Drag to reorder)$", n[0])]
         row.sort(key=lambda n: n[2])
         if row:
             titles.append((row[0][0], row[-1][0]))
@@ -409,7 +413,7 @@ def open_playlist(d, name):
 
 
 def sort_playlist(d, order):
-    d.tap(d.top(r"^More options$"))
+    d.tap(d.top(r"^More options( for .+)?$"))
     d.tap(r"^Sort songs$")
     d.tap("^%s$" % order)
     time.sleep(1.5)
@@ -656,13 +660,43 @@ def test_lyrics(d):
     d.tap(r"^Lyrics$")
 
 
+def test_kanji(d):
+    """Japanese lyrics in Latin letters: kanji lines come out read, once the dictionary is fetched."""
+    search_for(d, KANJI_QUERY, "Songs")
+    d.tap(result(d, KANJI_TITLE))
+    time.sleep(3)
+    open_player(d)
+    ensure_playing(d)
+    if not d.find(r"^Copy the lyrics$"):
+        d.tap(r"^Lyrics$")
+    latin = d.wait(r"^Lyrics in Latin letters$", timeout=20)
+    # Latin letters on: the first time, the dictionary is fetched (13 MB) before the kanji read.
+    switched = not d.find(r"[a-z]{3,} [a-z]{2,}")
+    if switched:
+        d.tap(latin)
+    han = re.compile(r"[\u4e00-\u9fff]")
+    deadline = time.time() + 90
+    while True:
+        nodes = [n for n in d.nodes() if d.height // 10 < n[2] < d.height * 0.72]
+        pairs = [(a[0], b[0]) for a, b in zip(nodes, nodes[1:]) if han.search(a[0]) and re.fullmatch(r"[a-zāīūēō' ,.!?~-]+", b[0])]
+        if pairs:
+            break
+        check(time.time() < deadline, "no kanji line came out in Latin letters")
+        time.sleep(3)
+    d.shot("kanji")
+    print("      %s -> %s" % pairs[0])
+    if switched:
+        d.tap(r"^Lyrics in Latin letters$")
+    d.tap(r"^Lyrics$")
+
+
 def queue_titles(d):
     """The titles in the open queue, top to bottom, as far as the screen shows them."""
     nodes = d.nodes()
     titles = []
     for y in [n[2] for n in d.find(r"^Drag to reorder$", nodes)]:
         row = sorted([n for n in nodes if abs(n[2] - y) < 60 and n[1] < d.width * 3 // 4
-                      and not re.match(r"^(More options|Drag to reorder)$", n[0])], key=lambda n: n[2])
+                      and not re.match(r"^(More options( for .+)?|Drag to reorder)$", n[0])], key=lambda n: n[2])
         if row:
             titles.append(row[0][0])
     return titles
@@ -682,7 +716,7 @@ def test_queue(d):
     button = [n for n in d.find(r"^(Play|Pause)$", nodes) if n[2] > d.height * 2 // 3]
     playing = {n[0] for n in nodes if button and abs(n[2] - button[-1][2]) < 80}
     menu, title = None, None
-    for candidate in [n for n in d.find(r"^More options$", nodes) if d.height // 5 < n[2] < d.height * 2 // 3]:
+    for candidate in [n for n in d.find(r"^More options( for .+)?$", nodes) if d.height // 5 < n[2] < d.height * 2 // 3]:
         row = sorted([n for n in nodes if abs(n[2] - candidate[2]) < 60 and n[1] < d.width * 3 // 4], key=lambda n: n[2])
         if row and row[0][0] not in playing:
             menu, title = candidate, row[0][0]
@@ -703,7 +737,7 @@ def test_queue(d):
     at = titles.index(title)
     check(at == 1, "%s is at %d, not right after the song playing" % (title, at))
     rows = d.find(r"^Drag to reorder$")
-    menus = [n for n in d.find(r"^More options$") if abs(n[2] - rows[at][2]) < 80]
+    menus = [n for n in d.find(r"^More options( for .+)?$") if abs(n[2] - rows[at][2]) < 80]
     check(menus, "no menu on the queued song")
     d.tap(menus[0])
     d.tap(r"^Remove from queue$")
@@ -726,6 +760,7 @@ TESTS = {
     "player": (test_player, True),
     "sleep": (test_sleep_chapter, True),
     "lyrics": (test_lyrics, True),
+    "kanji": (test_kanji, True),
     "queue": (test_queue, True),
 }
 
