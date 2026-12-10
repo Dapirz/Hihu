@@ -45,11 +45,15 @@ data class LyricsState(
  * lyrics are never shown leaves the phone. Each song is fetched
  * once; a song played again comes from memory, and so does finding none. The timing the user
  * sets for a song's synced lines with [shift] is kept in the database and comes back with it.
+ * Japanese lyrics fetch the dictionary of [japanese] once, the first time they show while
+ * [latinOn] is set; their lines have no Latin letters until it is here.
  */
 class SongLyrics(
     private val source: LyricsProvider,
     private val playback: Playback,
     private val store: Store,
+    private val japanese: JapaneseReadings,
+    private val latinOn: StateFlow<Boolean>,
     private val scope: CoroutineScope,
 ) {
     private val _state = MutableStateFlow(LyricsState())
@@ -58,10 +62,56 @@ class SongLyrics(
     private val cache = LruCache<String, Found>(MAX_CACHED)
     private var job: Job? = null
     private var saving: Job? = null
+    private var preparing: Job? = null
+    @Volatile private var failedAt = 0L
 
-    /** Lyrics found for a song, or none; [latin] is worked out once, on first asking. */
+    /**
+     * Lyrics found for a song, or none. Their Latin lines are worked out once, and once more when
+     * the Japanese dictionary arrived after; [latinOf] does that.
+     */
     private class Found(val lyrics: Lyrics?) {
-        val latin: LyricsLatin? by lazy { LyricsLatinizer.of(lyrics) }
+        var latin: LyricsLatin? = null
+        var latinDone = false
+        var withDictionary = false
+        val needsDictionary: Boolean by lazy { LyricsLatinizer.needsJapaneseDictionary(lyrics) }
+    }
+
+    /**
+     * The Latin lines of [found], worked out now if not yet, or again with the dictionary since
+     * come. The dictionary is only loaded while Latin letters are on, as nothing shows them otherwise.
+     */
+    private suspend fun latinOf(found: Found): LyricsLatin? = withContext(Dispatchers.Default) {
+        synchronized(found) {
+            val wanted = found.needsDictionary && latinOn.value && japanese.ready
+            if (!found.latinDone || (wanted && !found.withDictionary)) {
+                val reader = if (wanted) japanese.reader() else null
+                found.latin = LyricsLatinizer.of(found.lyrics, reader ?: { null })
+                found.withDictionary = reader != null
+                found.latinDone = true
+            }
+            found.latin
+        }
+    }
+
+    /**
+     * Fetches the Japanese dictionary for the lyrics shown, when they need it and Latin letters are
+     * on, then writes the Latin lines of the lyrics shown by then again. A failed fetch is not
+     * tried again for [RETRY_AFTER_MS], so a song change does not start it over and over.
+     */
+    private fun prepareDictionary() {
+        val found = _state.value.songId?.let { cache.get(it) } ?: return
+        if (!latinOn.value || !found.needsDictionary || found.withDictionary || preparing?.isActive == true) return
+        if (System.currentTimeMillis() - failedAt < RETRY_AFTER_MS) return
+        preparing = scope.launch {
+            if (!japanese.prepare()) {
+                failedAt = System.currentTimeMillis()
+                return@launch
+            }
+            // The song may have changed while the dictionary came; the one shown now is written again.
+            val shown = _state.value.songId ?: return@launch
+            val latin = latinOf(cache.get(shown) ?: return@launch)
+            _state.update { now -> if (now.songId == shown) now.copy(latin = latin) else now }
+        }
     }
 
     /** How many places show the lyrics now; they are counted, as two can be on screen at once. */
@@ -74,6 +124,7 @@ class SongLyrics(
                 if (shown && s?.id != _state.value.songId) load(s)
             }
         }
+        scope.launch { latinOn.collect { if (it) prepareDictionary() } }
     }
 
     /**
@@ -158,7 +209,8 @@ class SongLyrics(
             val offset = offsetOf(song.id)
             if (cached != null) {
                 // Its Latin lines were worked out when it was first found.
-                _state.value = LyricsState(song.id, cached.lyrics, offsetMs = offset, latin = cached.latin)
+                _state.value = LyricsState(song.id, cached.lyrics, offsetMs = offset, latin = latinOf(cached))
+                prepareDictionary()
                 return@launch
             }
             // Kept with a download: shown from the phone, with or without a network. Kept without
@@ -185,9 +237,10 @@ class SongLyrics(
     }
 
     private suspend fun show(songId: String, found: Found, offset: Long) {
-        val latin = withContext(Dispatchers.Default) { found.latin }
+        val latin = latinOf(found)
         cache.put(songId, found)
         _state.value = LyricsState(songId, found.lyrics, offsetMs = offset, latin = latin)
+        prepareDictionary()
     }
 
     /**
@@ -280,5 +333,6 @@ class SongLyrics(
         private const val TAG = "Hihu"
         private const val MAX_CACHED = 50
         private const val SAVE_DELAY_MS = 1_000L
+        private const val RETRY_AFTER_MS = 10 * 60_000L
     }
 }

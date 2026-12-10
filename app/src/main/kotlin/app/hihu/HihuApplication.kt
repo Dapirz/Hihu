@@ -8,6 +8,7 @@ import app.hihu.views.shared.trimCovers
 import app.hihu.views.shared.keepCover
 import app.hihu.views.shared.forgetCover
 import app.hihu.views.shared.sweepCovers
+import app.hihu.state.JapaneseReadings
 import app.hihu.state.SleepTimer
 import app.hihu.state.AutoLists
 import app.hihu.state.SoundEffects
@@ -65,6 +66,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * The composition root. This is the only place that names a concrete provider; everything else
@@ -184,7 +186,15 @@ class HihuApplication : Application() {
             // YouTube Music first: its timed lines follow the very recording that plays. LRCLIB
             // covers what it lacks, and the files on the phone, which YouTube Music does not know.
             streamQuality = streamQuality,
-            lyrics = SongLyrics(FirstLyrics(listOf(youtube, Lrclib(versionName()))), playback, store, scope),
+            lyrics = SongLyrics(
+                FirstLyrics(listOf(youtube, Lrclib(versionName()))),
+                playback,
+                store,
+                // Kept apart from backups, as it can be fetched again.
+                JapaneseReadings(File(noBackupFilesDir, "kuromoji")),
+                preferences.lyricsLatin,
+                scope,
+            ),
             chapters = SongChapters(youtube, playback, store, scope),
             explore = Explore(youtube, youtube, scope),
             home = Home(youtube, youtube, history, favorites, hidden.rule, scope),

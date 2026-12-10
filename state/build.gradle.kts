@@ -23,4 +23,5 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.common)
     implementation(libs.coroutines.android)
+    implementation(libs.kuromoji.ipadic)
 }

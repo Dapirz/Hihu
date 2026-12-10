@@ -60,6 +60,10 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // Kuromoji's 33 MB dictionary stays out of the APK: state.JapaneseReadings fetches it when needed.
+        resources.excludes += "/com/atilika/kuromoji/ipadic/*.bin"
+        // Both Kuromoji jars carry the same license and notice; one copy of each is kept.
+        resources.pickFirsts += "/META-INF/{LICENSE,NOTICE,CONTRIBUTORS}.md"
     }
 }
 
