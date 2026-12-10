@@ -252,6 +252,52 @@ def test_settings(d):
     d.key(4)
 
 
+def test_home(d):
+    """Home: YouTube Music's feed loads, with its button to play something new."""
+    home(d)
+    d.tap(r"^Home$")
+    # The page keeps where it was scrolled to, so its top is looked for both ways.
+    time.sleep(3)
+    d.scroll_to(r"^Play something new$", tries=8)
+    for _ in range(3):
+        check(not d.find(r"^Couldn't load"), "Home did not load")
+        d.scroll()
+    rows = d.find(r"^More options$")
+    d.shot("home")
+    check(rows or len(d.nodes()) > 15, "Home shows nothing past its top")
+    d.tap(r"^Home$")
+
+
+def test_explore(d):
+    """Explore: the moods and the trending chart load, and a mood opens its page."""
+    home(d)
+    d.tap(r"^Explore$")
+    time.sleep(3)
+    title = d.scroll_to(r"^Moods & genres$", tries=8)
+    check(not d.find(r"^Couldn't load"), "Explore did not load")
+    chips = [n for n in d.nodes() if title[2] < n[2] < title[2] + d.height // 6 and n[0] not in ("Moods & genres",)]
+    check(chips, "no moods under their title")
+    d.shot("explore")
+    mood = chips[0]
+    d.tap(mood)
+    d.wait("^%s$" % re.escape(mood[0]))
+    time.sleep(3)
+    check(not d.find(r"^Couldn't load"), "the mood %s did not load" % mood[0])
+    d.key(4)
+    d.scroll_to(r"^Trending in ")
+    check(len([n for n in d.find(r"^More options$") if n[2] < d.height * 3 // 4]) > 0 or d.find(r"^Play all$"), "the chart is empty")
+
+
+def test_downloads(d):
+    """Library: Downloads opens, saying how much it holds or how to download, and Back returns."""
+    home(d)
+    d.tap(d.scroll_to(r"^Downloads$"))
+    d.wait(r"on this phone$|^Songs you download play with no connection", timeout=10)
+    d.shot("downloads")
+    d.key(4)
+    d.wait(r"^Collections$")
+
+
 def make_playlist(d, name):
     home(d)
     d.tap(d.scroll_to(r"^New playlist$"))
@@ -274,12 +320,11 @@ def delete_playlists_named(d, pattern):
         check(menus, "no menu on the playlist row %s" % row[0])
         d.tap(menus[0])
         d.tap(r"^Delete playlist$")
-        d.tap(r"^Delete$")
         time.sleep(1)
 
 
 def test_playlists(d):
-    """Library: a playlist renamed from its row menu, and several deleted at once by holding one."""
+    """Library: a playlist renamed from its row menu, several deleted at once by holding one, and the deletion undone."""
     names = [PREFIX + "One", PREFIX + "Two", PREFIX + "Three"]
     for name in names:
         make_playlist(d, name)
@@ -294,16 +339,35 @@ def test_playlists(d):
     check(d.find("^%sRenamed$" % PREFIX), "the rename did not take, or kept the old name in front")
     names[0] = PREFIX + "Renamed"
     d.shot("playlists-renamed")
-    # Hold one, tap the others, delete them together.
-    d.hold("^%s$" % re.escape(names[1]))
-    d.tap("^%s$" % re.escape(names[2]))
-    d.wait(r"^2 selected$")
-    d.shot("playlists-selected")
-    d.tap(d.top(r"^Delete playlist$"))
-    d.wait(r"Delete 2 playlists\?")
-    d.tap(d.find(r"^Delete$")[-1])
-    d.gone("^%s$" % re.escape(names[1]))
-    check(not d.find("^%s$" % re.escape(names[2])), "the second chosen playlist is still there")
+    # Hold one, tap the others, delete them together; then undo it, and delete them for good.
+    for undo in (True, False):
+        home(d)
+        d.hold(d.scroll_to("^%s$" % re.escape(names[1])))
+        d.tap(d.scroll_to("^%s$" % re.escape(names[2])))
+        d.wait(r"^2 selected$")
+        d.shot("playlists-selected")
+        d.tap(d.top(r"^Delete playlist$"))
+        # The snackbar shows for a few seconds only: Undo is tapped from the same reading of the screen.
+        deadline = time.time() + 5
+        while True:
+            nodes = d.nodes()
+            if d.find(r"^2 playlists deleted$", nodes):
+                break
+            check(time.time() < deadline, "no snackbar after deleting")
+        check(not d.find("^%s$" % re.escape(names[1]), nodes), "a deleted playlist still shows")
+        if undo:
+            d.tap(d.find(r"^Undo$", nodes)[0])
+            d.scroll_to("^%s$" % re.escape(names[1]))
+            d.scroll_to("^%s$" % re.escape(names[2]))
+    d.gone(r"^2 playlists deleted$", timeout=12)
+    home(d)
+    for gone in names[1:]:
+        try:
+            d.scroll_to("^%s$" % re.escape(gone), tries=4)
+            raise Fail("%s is still there" % gone)
+        except Fail as e:
+            if "still there" in str(e):
+                raise
     delete_playlists_named(d, "^%s$" % re.escape(names[0]))
 
 
@@ -650,10 +714,13 @@ def test_queue(d):
 
 TESTS = {
     "launch": (test_launch, False),
+    "home": (test_home, False),
+    "explore": (test_explore, False),
     "settings": (test_settings, False),
     "playlists": (test_playlists, False),
     "sort": (test_sort, False),
     "remove": (test_remove, False),
+    "downloads": (test_downloads, False),
     "search": (test_search, False),
     "equalizer": (test_equalizer, False),
     "player": (test_player, True),
