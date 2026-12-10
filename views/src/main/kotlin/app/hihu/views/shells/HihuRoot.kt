@@ -28,7 +28,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +43,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -54,6 +55,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import app.hihu.views.shared.CoverTransition
 import app.hihu.views.shared.SongsSaver
+import app.hihu.views.chrome.DeletedSnackbar
 import app.hihu.views.chrome.ConfirmDialog
 import app.hihu.views.shared.LocalCoverTransition
 import androidx.compose.runtime.LaunchedEffect
@@ -359,6 +361,9 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
     val top = stack.last()
     val overlay = top.takeIf(::isOverlay)
     val base = stack.lastOrNull { !isOverlay(it) } ?: Destination.Home
+    // Undo for a deleted playlist shows above the bottom bar, whichever screen it was deleted from.
+    val snackbar = remember { SnackbarHostState() }
+    DeletedSnackbar(app.playlists, snackbar)
     // The playing song's cover moves between the mini player and the full player as one picture.
     SharedTransitionLayout {
         val shared = this
@@ -395,7 +400,7 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                 Destination.SignIn -> Scaffold { _ ->
                     SignInScreen(app.account, onDone = { navigator.pop() }, onBack = { navigator.pop() })
                 }
-                else -> Scaffold(bottomBar = {
+                else -> Scaffold(snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
                     CompositionLocalProvider(LocalCoverTransition provides cover) {
                         BottomChrome(navigator.tab, now, navigator, app.playback)
                     }

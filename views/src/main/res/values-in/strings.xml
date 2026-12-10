@@ -189,6 +189,7 @@
     <string name="search_failed">Gagal terhubung ke YouTube Music. Periksa koneksi.</string>
     <string name="clear">Hapus</string>
     <string name="more">Opsi lain</string>
+    <string name="more_for">Opsi lain untuk %1$s</string>
     <string name="play_next">Putar berikutnya</string>
     <string name="add_to_queue">Tambah ke antrean</string>
     <string name="favorite_add">Tambah ke favorit</string>

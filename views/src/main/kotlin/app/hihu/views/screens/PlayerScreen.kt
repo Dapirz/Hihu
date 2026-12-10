@@ -132,7 +132,8 @@ fun PlayerScreen(
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     var sleeping by rememberSaveable { mutableStateOf(false) }
     var equalizing by rememberSaveable { mutableStateOf(false) }
-    var listingChapters by rememberSaveable { mutableStateOf(false) }
+    // The song whose chapters are listed, so the list does not open by itself on the next song.
+    var listingChaptersOf by rememberSaveable { mutableStateOf<String?>(null) }
     // Chapters are only looked for while the player shows.
     DisposableEffect(chapters) {
         chapters.setVisible(true)
@@ -141,13 +142,17 @@ fun PlayerScreen(
     val chaptersNow by chapters.state.collectAsStateWithLifecycle()
     val chapterList = chaptersNow.chapters.takeIf { chaptersNow.songId == now.songId && !now.live }.orEmpty()
     val chapterIndex = if (chapterList.isEmpty()) -1 else chaptersNow.indexAt(now.positionMs)
-    if (listingChapters && chapterList.isNotEmpty()) {
-        ChaptersSheet(chapterList, chapterIndex, onSeek = playback::seekTo, onDismiss = { listingChapters = false })
+    if (listingChaptersOf == now.songId && chapterList.isNotEmpty()) {
+        ChaptersSheet(chapterList, chapterIndex, onSeek = playback::seekTo, onDismiss = { listingChaptersOf = null })
     }
     if (sleeping) {
         val song = now.songId
         val endOfChapter = when (chapterIndex >= 0 && song != null) {
-            true -> { { sleepTimer.endOfChapter(song, chaptersNow.endOf(chapterIndex, now.durationMs)) } }
+            // The last chapter ends with the song, which the end of the song already stops at.
+            true -> when (chapterIndex == chapterList.lastIndex) {
+                true -> sleepTimer::endOfSong
+                false -> { { sleepTimer.endOfChapter(song, chaptersNow.endOf(chapterIndex, now.durationMs)) } }
+            }
             false -> null
         }
         SleepSheet(sleepTimer, endOfChapter, onDismiss = { sleeping = false })
@@ -248,7 +253,7 @@ fun PlayerScreen(
             FavoriteButton(now, colors)
         }
         chapterList.getOrNull(chapterIndex)?.let { chapter ->
-            ChapterLine(chapter.title, colors) { listingChapters = true }
+            ChapterLine(chapter.title, colors) { listingChaptersOf = now.songId }
         }
         when (now.live) {
             true -> LiveLabel(colors)

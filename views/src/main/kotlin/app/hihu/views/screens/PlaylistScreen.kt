@@ -175,7 +175,12 @@ fun PlaylistScreen(
                         }
                     }
                     // A switch in the menu: marked, songs added later are downloaded on Wi-Fi too.
-                    val keptState = stringResource(if (kept) R.string.state_on else R.string.state_off)
+                    val keptState = stringResource(
+                        when (kept) {
+                            true -> R.string.state_on
+                            false -> R.string.state_off
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.keep_downloaded)) },
                         trailingIcon = {

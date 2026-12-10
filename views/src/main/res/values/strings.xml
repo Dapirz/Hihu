@@ -204,6 +204,7 @@
     <string name="search_failed">Couldn\'t reach YouTube Music. Check your connection.</string>
     <string name="clear">Clear</string>
     <string name="more">More options</string>
+    <string name="more_for">More options for %1$s</string>
     <string name="play_next">Play next</string>
     <string name="add_to_queue">Add to queue</string>
     <string name="favorite_add">Add to favorites</string>

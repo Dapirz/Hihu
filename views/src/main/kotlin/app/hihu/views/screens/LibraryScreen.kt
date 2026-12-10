@@ -1,9 +1,5 @@
 package app.hihu.views.screens
 
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarDuration
 import app.hihu.views.chrome.NameDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.semantics.semantics
@@ -21,8 +17,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,10 +33,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.text.font.FontWeight
 import app.hihu.state.AutoLists
 import app.hihu.state.AccountStatus
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -146,8 +138,6 @@ fun LibraryScreen(
         else -> stringResource(sectionLabel(section))
     }
 
-    val snackbar = remember { SnackbarHostState() }
-    DeletedSnackbar(playlists, snackbar)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             ScreenTitle(
@@ -231,37 +221,8 @@ fun LibraryScreen(
                 } }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(padding))
     }
 }
-
-/**
- * Offers to undo the last playlist deletion for a few seconds. One deleted a while ago, while the
- * library was not showing, is let go without asking.
- */
-@Composable
-private fun DeletedSnackbar(playlists: Playlists, snackbar: SnackbarHostState) {
-    val deleted by playlists.deleted.collectAsStateWithLifecycle()
-    val one = deleted?.names?.singleOrNull()?.let { stringResource(R.string.playlist_deleted, it) }
-    val many = deleted?.names?.size?.let { pluralStringResource(R.plurals.playlists_deleted, it, it) }
-    val undo = stringResource(R.string.undo)
-    LaunchedEffect(deleted) {
-        val shown = deleted ?: return@LaunchedEffect
-        if (System.currentTimeMillis() - shown.at > UNDO_STALE_MS) {
-            playlists.forgetDeleted()
-            return@LaunchedEffect
-        }
-        snackbar.currentSnackbarData?.dismiss()
-        val result = snackbar.showSnackbar(one ?: many.orEmpty(), actionLabel = undo, duration = SnackbarDuration.Short)
-        when (result == SnackbarResult.ActionPerformed) {
-            true -> playlists.undoDelete()
-            false -> if (playlists.deleted.value === shown) playlists.forgetDeleted()
-        }
-    }
-}
-
-/** How long after a deletion its undo is still offered, should the library show only later. */
-private const val UNDO_STALE_MS = 10_000L
 
 private fun sectionLabel(section: LibrarySection): Int = when (section) {
     LibrarySection.Account -> R.string.section_account
@@ -392,7 +353,12 @@ private fun PlaylistList(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                        .background(
+                            when (selected) {
+                                true -> MaterialTheme.colorScheme.secondaryContainer
+                                false -> Color.Transparent
+                            },
+                        )
                         .combinedClickable(
                             onClick = {
                                 when (choosing) {
@@ -420,7 +386,7 @@ private fun PlaylistList(
                         IconButton(onClick = { open = true }) {
                             Icon(
                                 painterResource(Icons.more),
-                                stringResource(R.string.more),
+                                stringResource(R.string.more_for, playlist.name),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(m.iconMd),
                             )
