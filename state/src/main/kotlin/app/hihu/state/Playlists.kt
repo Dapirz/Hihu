@@ -1,9 +1,10 @@
 package app.hihu.state
 
-import java.text.Collator
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
+import android.util.Log
 import app.hihu.music.Song
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.text.Collator
 
 /** A playlist as the library lists it: its name, how many songs, and the first song's cover. */
 data class PlaylistSummary(val id: Long, val name: String, val count: Int, val artworkUri: String?)
@@ -27,6 +29,10 @@ private class KeptPlaylist(val id: Long, val name: String, val createdAt: Long, 
  * moved.
  */
 class Playlists(private val store: Store, private val scope: CoroutineScope) {
+    private companion object {
+        const val TAG = "Hihu"
+    }
+
     private val _all = MutableStateFlow<List<PlaylistSummary>>(emptyList())
     val all: StateFlow<List<PlaylistSummary>> = _all.asStateFlow()
 
@@ -83,7 +89,8 @@ class Playlists(private val store: Store, private val scope: CoroutineScope) {
 
     /**
      * Deletes every playlist in [ids] at once. Their songs stay where they came from. What they held
-     * is kept in memory, so [undoDelete] can bring them back until the next deletion or [forgetDeleted].
+     * is kept in memory, so [undoDelete] can bring them back until [forgetDeleted]. Deleted while an
+     * earlier deletion can still be undone, they join it, so one undo brings all of them back.
      */
     fun delete(ids: Collection<Long>) {
         if (ids.isEmpty()) return
@@ -102,29 +109,52 @@ class Playlists(private val store: Store, private val scope: CoroutineScope) {
             }
             contents.value -= ids.toSet()
             reloadAll()
-            kept = gone
-            _deleted.value = gone.takeIf { it.isNotEmpty() }?.let { list -> DeletedPlaylists(list.map { it.name }, System.currentTimeMillis()) }
+            if (gone.isEmpty()) return@launch
+            kept = when (_deleted.value != null) {
+                true -> kept + gone
+                false -> gone
+            }
+            _deleted.value = DeletedPlaylists(kept.map { it.name }, System.currentTimeMillis())
         }
     }
 
-    /** Brings back the playlists of the last deletion, under their ids, names and songs as they were. */
+    /**
+     * Brings back the playlists of the last deletion, under their ids, names and songs as they were.
+     * When that cannot be written, the deletion is offered for undoing again.
+     */
     fun undoDelete() {
         val back = kept
+        val offered = _deleted.value
         kept = emptyList()
         _deleted.value = null
         if (back.isEmpty()) return
         scope.launch {
-            store.transaction { db ->
-                back.forEach { playlist ->
-                    db.insertWithOnConflict("playlists", null, ContentValues().apply {
-                        put("id", playlist.id)
-                        put("name", playlist.name)
-                        put("created_at", playlist.createdAt)
-                    }, SQLiteDatabase.CONFLICT_IGNORE)
-                    db.append(playlist.id, playlist.songs)
-                }
+            try {
+                restore(back)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "playlists: cannot bring the deleted playlists back", e)
+                kept = back
+                _deleted.value = offered?.copy(at = System.currentTimeMillis())
+                return@launch
             }
+            // An edit that ended just after the deletion may have read these as empty.
+            contents.value -= back.map { it.id }.toSet()
             reloadAll()
+        }
+    }
+
+    private suspend fun restore(back: List<KeptPlaylist>) {
+        store.transaction { db ->
+            back.forEach { playlist ->
+                db.insertWithOnConflict("playlists", null, ContentValues().apply {
+                    put("id", playlist.id)
+                    put("name", playlist.name)
+                    put("created_at", playlist.createdAt)
+                }, SQLiteDatabase.CONFLICT_IGNORE)
+                db.append(playlist.id, playlist.songs)
+            }
         }
     }
 
