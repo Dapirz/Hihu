@@ -28,6 +28,8 @@ data class Metrics(
     val radiusSheet: Dp = 28.dp,
     val radiusPill: Dp = 34.dp,
     val iconSm: Dp = 18.dp,
+    /** The column for where each chapter starts in the chapter list, wide enough for 0:00:00. */
+    val chapterTime: Dp = 64.dp,
     val iconMd: Dp = 24.dp,
     val iconLg: Dp = 32.dp,
     val iconXl: Dp = 40.dp,

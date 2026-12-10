@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.hihu.views.shared.SkeletonRows
 import app.hihu.music.Song
+import app.hihu.state.SongOrder
 import app.hihu.state.NowPlaying
 import app.hihu.state.Playback
 import app.hihu.state.Playlists
@@ -86,6 +87,7 @@ fun PlaylistScreen(
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
     // While songs are being chosen, their bar takes the top and the floating buttons step aside.
     var choosing by remember { mutableStateOf(false) }
 
@@ -145,7 +147,28 @@ fun PlaylistScreen(
             Box(Modifier.weight(1f))
             Box {
                 FloatingIconButton(Icons.more, stringResource(R.string.more), onClick = { menuOpen = true })
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = {
+                        menuOpen = false
+                        sortMenu = false
+                    },
+                ) {
+                    // "Sort songs" turns the menu into the orders to pick from.
+                    if (sortMenu) {
+                        listOf(
+                            SongOrder.Title to R.string.sort_title,
+                            SongOrder.Artist to R.string.sort_artist,
+                            SongOrder.Reversed to R.string.sort_reverse,
+                        ).forEach { (order, label) ->
+                            MenuItem(label) {
+                                menuOpen = false
+                                sortMenu = false
+                                playlists.sort(id, order)
+                            }
+                        }
+                        return@DropdownMenu
+                    }
                     val actions = LocalSongActions.current
                     if (songs.orEmpty().any(actions.downloads::supports)) {
                         MenuItem(R.string.download_all) {
@@ -166,6 +189,7 @@ fun PlaylistScreen(
                         },
                         modifier = Modifier.semantics { stateDescription = keptState },
                     )
+                    if (songs.orEmpty().size > 1) MenuItem(R.string.playlist_sort) { sortMenu = true }
                     MenuItem(R.string.playlist_rename) {
                         menuOpen = false
                         renaming = true

@@ -360,7 +360,8 @@ class PlaybackService : MediaSessionService() {
 
     /**
      * Fades the music out before the sleep timer pauses it: over the last [SLEEP_FADE_MS] of a
-     * timed one, or the last [SONG_FADE_MS] of the song for "end of the song". Spent, the volume
+     * timed one, or the last [SONG_FADE_MS] of the song for "end of the song" or of the chapter for
+     * "end of the chapter", which it also pauses at, since the player cannot. Spent, the volume
      * stays down until the player has paused, then comes back for the next time it plays; a timer
      * turned off part way brings it back at once.
      */
@@ -368,9 +369,33 @@ class PlaybackService : MediaSessionService() {
         val timer = (application as HihuApplication).state.sleepTimer
         // When the timed sleep timer last set would run out; passed, it ran out rather than being turned off.
         var lastEndsAt: Long? = null
-        combine(timer.endsAt, timer.atEndOfSong) { endsAt, atEnd -> endsAt to atEnd }.collectLatest { (endsAt, atEnd) ->
+        combine(timer.endsAt, timer.atEndOfSong, timer.atChapterEnd) { endsAt, atEnd, chapter -> Triple(endsAt, atEnd, chapter) }.collectLatest { (endsAt, atEnd, chapter) ->
             val ranOut = lastEndsAt?.let { SystemClock.elapsedRealtime() >= it } == true
             lastEndsAt = endsAt
+            if (chapter != null) {
+                while (true) {
+                    // Another song playing first lets the stop go; that chapter is not reached.
+                    if (active.currentMediaItem?.mediaId != chapter.songId) {
+                        applyFade(1f)
+                        timer.cancel()
+                        return@collectLatest
+                    }
+                    // Moved well past the stop by hand, the listener has gone on; it is let go too.
+                    if (active.currentPosition - chapter.positionMs > CHAPTER_PASSED_MS) {
+                        applyFade(1f)
+                        timer.cancel()
+                        return@collectLatest
+                    }
+                    val left = ((chapter.positionMs - active.currentPosition) / active.playbackParameters.speed).toLong()
+                    if (left <= 0) {
+                        active.pause()
+                        timer.ended()
+                        return@collectLatest
+                    }
+                    applyFade((left.toFloat() / SONG_FADE_MS).coerceIn(0f, 1f))
+                    delay(FADE_STEP_MS)
+                }
+            }
             when (endsAt == null && !atEnd) {
                 true -> {
                     // Ran out: the music stays down until the pause that follows has come. "End of
@@ -865,6 +890,8 @@ class PlaybackService : MediaSessionService() {
 
         /** How often the fade steps down. */
         const val FADE_STEP_MS = 250L
+        /** How far past a chapter's end a seek must land for its sleep stop to be let go. */
+        const val CHAPTER_PASSED_MS = 2_000L
 
 
         /** How long a spent fade waits for the pause before the volume comes back anyway. */

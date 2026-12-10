@@ -13,8 +13,11 @@ object Icons {
     val musicVideo = R.drawable.ic_music_video
     val back = R.drawable.ic_arrow_back
     val collapse = R.drawable.ic_expand_more
+    val expandMore = R.drawable.ic_expand_more
     val shuffle = R.drawable.ic_shuffle
     val repeat = R.drawable.ic_repeat
+    val replay10 = R.drawable.ic_replay_10
+    val forward10 = R.drawable.ic_forward_10
     val repeatOne = R.drawable.ic_repeat_one
     val equalizer = R.drawable.ic_equalizer
     val sort = R.drawable.ic_sort

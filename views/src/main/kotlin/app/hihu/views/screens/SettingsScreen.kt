@@ -111,6 +111,11 @@ fun SettingsScreen(
     val qualityMobile by preferences.qualityMobile.collectAsStateWithLifecycle()
     val resumeOnConnect by preferences.resumeOnConnect.collectAsStateWithLifecycle()
     val skipSilence by preferences.skipSilence.collectAsStateWithLifecycle()
+    val jumpButtons by preferences.jumpButtons.collectAsStateWithLifecycle()
+    val sleepButton by preferences.sleepButton.collectAsStateWithLifecycle()
+    val equalizerButton by preferences.equalizerButton.collectAsStateWithLifecycle()
+    val latinButton by preferences.latinButton.collectAsStateWithLifecycle()
+    val timingButtons by preferences.timingButtons.collectAsStateWithLifecycle()
     val pauseOnMute by preferences.pauseOnMute.collectAsStateWithLifecycle()
     val stopOnClose by preferences.stopOnClose.collectAsStateWithLifecycle()
     val lyricsAwake by preferences.lyricsAwake.collectAsStateWithLifecycle()
@@ -185,7 +190,8 @@ fun SettingsScreen(
                     onChange = preferences::setBlack,
                 )
             }
-            SettingsCard(R.string.settings_playback) {
+            // How songs stream: their quality on each network, and keeping them once played.
+            SettingsCard(R.string.settings_streaming) {
                 SubHeading(R.string.quality_wifi)
                 Choices(
                     options = AudioQuality.entries,
@@ -229,11 +235,32 @@ fun SettingsScreen(
                 )
                 CardDivider()
                 Toggle(
+                    title = R.string.keep_streamed,
+                    detail = R.string.keep_streamed_detail,
+                    checked = keepStreamed,
+                    onChange = preferences::setKeepStreamed,
+                )
+            }
+            SettingsCard(R.string.settings_sound) {
+                Toggle(
                     title = R.string.normalize,
                     detail = R.string.normalize_detail,
                     checked = normalize,
                     onChange = preferences::setNormalize,
                 )
+                Toggle(
+                    title = R.string.skip_silence,
+                    detail = R.string.skip_silence_detail,
+                    checked = skipSilence,
+                    onChange = preferences::setSkipSilence,
+                )
+                CrossfadeRow(
+                    seconds = preferences.crossfadeSeconds.collectAsStateWithLifecycle().value,
+                    onChange = preferences::setCrossfadeSeconds,
+                )
+                EqualizerRow(soundEffects)
+            }
+            SettingsCard(R.string.settings_playback) {
                 Toggle(
                     title = R.string.autoplay,
                     detail = R.string.autoplay_detail,
@@ -253,18 +280,6 @@ fun SettingsScreen(
                     onChange = preferences::setResumeOnConnect,
                 )
                 Toggle(
-                    title = R.string.keep_streamed,
-                    detail = R.string.keep_streamed_detail,
-                    checked = keepStreamed,
-                    onChange = preferences::setKeepStreamed,
-                )
-                Toggle(
-                    title = R.string.skip_silence,
-                    detail = R.string.skip_silence_detail,
-                    checked = skipSilence,
-                    onChange = preferences::setSkipSilence,
-                )
-                Toggle(
                     title = R.string.pause_on_mute,
                     detail = R.string.pause_on_mute_detail,
                     checked = pauseOnMute,
@@ -276,11 +291,27 @@ fun SettingsScreen(
                     checked = stopOnClose,
                     onChange = preferences::setStopOnClose,
                 )
-                CrossfadeRow(
-                    seconds = preferences.crossfadeSeconds.collectAsStateWithLifecycle().value,
-                    onChange = preferences::setCrossfadeSeconds,
+            }
+            // Which of the player's own buttons show, for a plainer player.
+            SettingsCard(R.string.player_buttons) {
+                Toggle(
+                    title = R.string.jump_buttons,
+                    detail = R.string.jump_buttons_detail,
+                    checked = jumpButtons,
+                    onChange = preferences::setJumpButtons,
                 )
-                EqualizerRow(soundEffects)
+                Toggle(
+                    title = R.string.sleep_button,
+                    detail = R.string.sleep_button_detail,
+                    checked = sleepButton,
+                    onChange = preferences::setSleepButton,
+                )
+                Toggle(
+                    title = R.string.equalizer_button,
+                    detail = R.string.equalizer_button_detail,
+                    checked = equalizerButton,
+                    onChange = preferences::setEqualizerButton,
+                )
             }
             SettingsCard(R.string.lyrics) {
                 Toggle(
@@ -289,10 +320,23 @@ fun SettingsScreen(
                     checked = lyricsAwake,
                     onChange = preferences::setLyricsAwake,
                 )
+                Toggle(
+                    title = R.string.latin_button,
+                    detail = R.string.latin_button_detail,
+                    checked = latinButton,
+                    onChange = preferences::setLatinButton,
+                )
+                Toggle(
+                    title = R.string.timing_buttons,
+                    detail = R.string.timing_buttons_detail,
+                    checked = timingButtons,
+                    onChange = preferences::setTimingButtons,
+                )
             }
             SettingsCard(R.string.tab_library) {
                 HiddenSection(hidden)
-                CardDivider()
+            }
+            SettingsCard(R.string.settings_downloads) {
                 DownloadsSection(downloads)
                 SubHeading(R.string.download_extras)
                 Toggle(
@@ -526,7 +570,6 @@ private fun DownloadsSection(downloads: Downloads) {
     val songs = saved.filter { progress[it.id]?.status == DownloadStatus.Done }
     LaunchedEffect(songs.map { it.id }) { downloads.measure() }
 
-    SubHeading(R.string.settings_downloads)
     Text(
         listOf(
             pluralStringResource(R.plurals.library_count, songs.size, songs.size),

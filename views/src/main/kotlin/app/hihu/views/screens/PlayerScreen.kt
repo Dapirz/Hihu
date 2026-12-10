@@ -75,7 +75,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import app.hihu.state.NowPlaying
 import app.hihu.state.Playback
 import app.hihu.state.Repeat
+import app.hihu.state.SongChapters
 import app.hihu.state.SongLyrics
+import app.hihu.views.chrome.ChaptersSheet
 import app.hihu.state.StreamQuality
 import app.hihu.views.chrome.SpeedSheet
 import app.hihu.views.chrome.InfoItem
@@ -118,6 +120,7 @@ fun PlayerScreen(
     now: NowPlaying,
     playback: Playback,
     lyrics: SongLyrics,
+    chapters: SongChapters,
     preferences: Preferences,
     streamQuality: StreamQuality,
     sleepTimer: SleepTimer,
@@ -129,7 +132,26 @@ fun PlayerScreen(
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     var sleeping by rememberSaveable { mutableStateOf(false) }
     var equalizing by rememberSaveable { mutableStateOf(false) }
-    if (sleeping) SleepSheet(sleepTimer, onDismiss = { sleeping = false })
+    var listingChapters by rememberSaveable { mutableStateOf(false) }
+    // Chapters are only looked for while the player shows.
+    DisposableEffect(chapters) {
+        chapters.setVisible(true)
+        onDispose { chapters.setVisible(false) }
+    }
+    val chaptersNow by chapters.state.collectAsStateWithLifecycle()
+    val chapterList = chaptersNow.chapters.takeIf { chaptersNow.songId == now.songId && !now.live }.orEmpty()
+    val chapterIndex = if (chapterList.isEmpty()) -1 else chaptersNow.indexAt(now.positionMs)
+    if (listingChapters && chapterList.isNotEmpty()) {
+        ChaptersSheet(chapterList, chapterIndex, onSeek = playback::seekTo, onDismiss = { listingChapters = false })
+    }
+    if (sleeping) {
+        val song = now.songId
+        val endOfChapter = when (chapterIndex >= 0 && song != null) {
+            true -> { { sleepTimer.endOfChapter(song, chaptersNow.endOf(chapterIndex, now.durationMs)) } }
+            false -> null
+        }
+        SleepSheet(sleepTimer, endOfChapter, onDismiss = { sleeping = false })
+    }
     if (equalizing) EqualizerSheet(soundEffects, onDismiss = { equalizing = false })
     val colors = rememberCoverColors(now.artworkUri)
     DarkSystemBars()
@@ -165,8 +187,14 @@ fun PlayerScreen(
             }
         }
     }
-    val sleepOn = sleepTimer.endsAt.collectAsStateWithLifecycle().value != null || sleepTimer.atEndOfSong.collectAsStateWithLifecycle().value
+    val sleepOn = sleepTimer.endsAt.collectAsStateWithLifecycle().value != null ||
+        sleepTimer.atEndOfSong.collectAsStateWithLifecycle().value ||
+        sleepTimer.atChapterEnd.collectAsStateWithLifecycle().value != null
     val hasEqualizer = soundEffects.info.collectAsStateWithLifecycle().value != null
+    val jumps = now.isLong && preferences.jumpButtons.collectAsStateWithLifecycle().value
+    // A running timer keeps its button, so it can still be turned off.
+    val showSleep = preferences.sleepButton.collectAsStateWithLifecycle().value || sleepOn
+    val showEqualizer = hasEqualizer && preferences.equalizerButton.collectAsStateWithLifecycle().value
     val equalizerOn by soundEffects.on.collectAsStateWithLifecycle()
 
     // The buttons along the top: close, then the video switch and the menu.
@@ -183,8 +211,8 @@ fun PlayerScreen(
             if (m.compact) {
                 if (!now.live) LyricsButton(showLyrics, colors) { showLyrics = !showLyrics }
                 QueueButton(onQueue)
-                ToolButton(Icons.sleep, R.string.sleep_title, sleepOn, colors) { sleeping = true }
-                if (hasEqualizer && !now.live) ToolButton(Icons.equalizer, R.string.equalizer_title, equalizerOn, colors) { equalizing = true }
+                if (showSleep) ToolButton(Icons.sleep, R.string.sleep_title, sleepOn, colors) { sleeping = true }
+                if (showEqualizer && !now.live) ToolButton(Icons.equalizer, R.string.equalizer_title, equalizerOn, colors) { equalizing = true }
             }
             TopButton(floating, colors, Modifier.padding(start = m.gapSm)) { SongMenu(now, preferences) }
         }
@@ -219,6 +247,9 @@ fun PlayerScreen(
             }
             FavoriteButton(now, colors)
         }
+        chapterList.getOrNull(chapterIndex)?.let { chapter ->
+            ChapterLine(chapter.title, colors) { listingChapters = true }
+        }
         when (now.live) {
             true -> LiveLabel(colors)
             false -> SeekBar(now, streamQuality, colors, onSeek = playback::seekTo)
@@ -230,10 +261,13 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // A long track gets jumps back and ahead at the ends of this row, out of the way.
+                if (jumps) JumpButton(Icons.replay10, R.string.replay_10, colors) { playback.seekBy(-JUMP_MS) }
                 if (!now.live) LyricsButton(showLyrics, colors) { showLyrics = !showLyrics }
                 QueueButton(onQueue)
-                ToolButton(Icons.sleep, R.string.sleep_title, sleepOn, colors) { sleeping = true }
-                if (hasEqualizer && !now.live) ToolButton(Icons.equalizer, R.string.equalizer_title, equalizerOn, colors) { equalizing = true }
+                if (showSleep) ToolButton(Icons.sleep, R.string.sleep_title, sleepOn, colors) { sleeping = true }
+                if (showEqualizer && !now.live) ToolButton(Icons.equalizer, R.string.equalizer_title, equalizerOn, colors) { equalizing = true }
+                if (jumps) JumpButton(Icons.forward10, R.string.forward_10, colors) { playback.seekBy(JUMP_MS) }
             }
         }
     }
@@ -347,6 +381,48 @@ private fun ToolButton(icon: Int, label: Int, on: Boolean, colors: CoverColors, 
             stringResource(label),
             tint = if (on) colors.content else colors.contentMuted,
             modifier = Modifier.size(m.iconMd),
+        )
+    }
+}
+
+/** Jumps back or ahead in a long track by a few seconds. */
+@Composable
+private fun JumpButton(icon: Int, label: Int, colors: CoverColors, onClick: () -> Unit) {
+    val m = HihuTheme.metrics
+    IconButton(onClick = onClick) {
+        Icon(painterResource(icon), stringResource(label), tint = colors.contentMuted, modifier = Modifier.size(m.iconMd))
+    }
+}
+
+/**
+ * The chapter playing, under the titles of a track that has chapters; tapping it lists them all.
+ */
+@Composable
+private fun ChapterLine(title: String, colors: CoverColors, onOpen: () -> Unit) {
+    val m = HihuTheme.metrics
+    val label = stringResource(R.string.chapters_open, title)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = m.gapSm)
+            .clip(RoundedCornerShape(m.radiusSm))
+            .clickable(onClick = onOpen)
+            .semantics(mergeDescendants = true) { contentDescription = label }
+            .padding(vertical = m.gapXs),
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Icon(
+            painterResource(Icons.expandMore),
+            null,
+            tint = colors.contentMuted,
+            modifier = Modifier.padding(start = m.gapXs).size(m.iconSm),
         )
     }
 }
@@ -743,6 +819,9 @@ private fun FavoriteButton(now: NowPlaying, colors: CoverColors) {
 }
 
 private const val PULL_FOLLOW = 0.5f
+
+// How far the jump buttons of a long track move it back and ahead, the same both ways.
+private const val JUMP_MS = 10_000L
 
 /** How dim the circle under a button over the cover is. */
 private const val TOP_BUTTON_ALPHA = 0.45f

@@ -85,7 +85,7 @@ internal class Crossfade(
         val left = duration - player.currentPosition
         if (left > span + PREPARE_MS || left < span) return null
         // The sleep timer fades the music out itself, and pauses before the next song would play.
-        if (sleepTimer.atEndOfSong.value) return null
+        if (sleepTimer.atEndOfSong.value || sleepTimer.atChapterEnd.value != null) return null
         val endsAt = sleepTimer.endsAt.value
         if (endsAt != null && endsAt - SystemClock.elapsedRealtime() < left) return null
         return duration - span

@@ -53,6 +53,12 @@ data class NowPlaying(
     /** How fast the song plays, 1 at its recorded speed. */
     val speed: Float = 1f,
 ) {
+    /**
+     * Whether what plays is a long track, like a recitation or a mix: it carries on where it was
+     * left, and the player offers to jump back and ahead by a few seconds.
+     */
+    val isLong: Boolean get() = !live && durationMs >= LONG_TRACK_MS
+
     /** Whether what plays is the music video of a pair, as opposed to its album version. */
     val isVideo: Boolean get() = song != null && versions?.isVideo(song.id) == true
 
@@ -61,6 +67,9 @@ data class NowPlaying(
     val artist: String? get() = song?.artist
     val artworkUri: String? get() = song?.artworkUri
 }
+
+/** Tracks at least this long carry on where they were left, and get the jump buttons. */
+private const val LONG_TRACK_MS = 20 * 60_000L
 
 /** The coding of what plays, as the player reads it: [codec] like "Opus", and [kbps] when known. */
 data class StreamFormat(val codec: String, val kbps: Int?)
@@ -751,6 +760,13 @@ class Playback(
         c.seekTo(c.currentMediaItemIndex, positionMs)
     }
 
+    /** Moves the playing song [deltaMs] back (negative) or ahead, kept within it. */
+    fun seekBy(deltaMs: Long) {
+        val c = controller ?: return
+        val length = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
+        c.seekTo(c.currentMediaItemIndex, (c.currentPosition + deltaMs).coerceIn(0, length - SEEK_END_MARGIN_MS))
+    }
+
     /**
      * Opens the song playing again where it is, so its stream is fetched anew, as after another
      * quality is picked for it. Playing or paused, it stays so.
@@ -936,8 +952,8 @@ class Playback(
         const val RECONNECT_MS = 2_000L
         /** How long a tap made before the controller connected may wait for it. */
         const val WAIT_MS = 5_000L
-        /** Tracks at least this long carry on where they were left. */
-        const val LONG_TRACK_MS = 20 * 60_000L
+        /** A jump ahead lands at least this far before the end, so it does not skip the song. */
+        const val SEEK_END_MARGIN_MS = 1_000L
         const val RESUME_MARGIN_MS = 30_000L
         const val RESUME_KEEP = 50
         /** How long a music video waits for its album version before it plays as it is. */

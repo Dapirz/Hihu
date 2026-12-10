@@ -114,6 +114,51 @@ class Preferences(context: Context) {
         prefs.edit().putBoolean(KEY_KEEP_STREAMED, value).apply()
     }
 
+    /** Whether the player shows the sleep timer button; one running shows it anyway, so it can be turned off. On by default. */
+    private val _sleepButton = MutableStateFlow(prefs.getBoolean(KEY_SLEEP_BUTTON, true))
+    val sleepButton: StateFlow<Boolean> = _sleepButton.asStateFlow()
+
+    fun setSleepButton(value: Boolean) {
+        _sleepButton.value = value
+        prefs.edit().putBoolean(KEY_SLEEP_BUTTON, value).apply()
+    }
+
+    /** Whether the player shows the equalizer button; the equalizer stays in Settings either way. On by default. */
+    private val _equalizerButton = MutableStateFlow(prefs.getBoolean(KEY_EQUALIZER_BUTTON, true))
+    val equalizerButton: StateFlow<Boolean> = _equalizerButton.asStateFlow()
+
+    fun setEqualizerButton(value: Boolean) {
+        _equalizerButton.value = value
+        prefs.edit().putBoolean(KEY_EQUALIZER_BUTTON, value).apply()
+    }
+
+    /** Whether the lyrics show the button for Latin letters; hidden, the last choice stays. On by default. */
+    private val _latinButton = MutableStateFlow(prefs.getBoolean(KEY_LATIN_BUTTON, true))
+    val latinButton: StateFlow<Boolean> = _latinButton.asStateFlow()
+
+    fun setLatinButton(value: Boolean) {
+        _latinButton.value = value
+        prefs.edit().putBoolean(KEY_LATIN_BUTTON, value).apply()
+    }
+
+    /** Whether synced lyrics show the buttons that move them earlier or later; hidden, a song's timing set before stays. On by default. */
+    private val _timingButtons = MutableStateFlow(prefs.getBoolean(KEY_TIMING_BUTTONS, true))
+    val timingButtons: StateFlow<Boolean> = _timingButtons.asStateFlow()
+
+    fun setTimingButtons(value: Boolean) {
+        _timingButtons.value = value
+        prefs.edit().putBoolean(KEY_TIMING_BUTTONS, value).apply()
+    }
+
+    /** Whether a long track gets buttons in the player to jump 10 seconds back and ahead. On by default. */
+    private val _jumpButtons = MutableStateFlow(prefs.getBoolean(KEY_JUMP_BUTTONS, true))
+    val jumpButtons: StateFlow<Boolean> = _jumpButtons.asStateFlow()
+
+    fun setJumpButtons(value: Boolean) {
+        _jumpButtons.value = value
+        prefs.edit().putBoolean(KEY_JUMP_BUTTONS, value).apply()
+    }
+
     /** Skipping the silent stretches inside a song, as the player finds them. Off by default. */
     private val _skipSilence = MutableStateFlow(prefs.getBoolean(KEY_SKIP_SILENCE, false))
     val skipSilence: StateFlow<Boolean> = _skipSilence.asStateFlow()
@@ -351,6 +396,11 @@ class Preferences(context: Context) {
         const val KEY_PENDING_DOWNLOADS = "pending_like_downloads"
         const val KEY_RESUME_ON_CONNECT = "resume_on_connect"
         const val KEY_SKIP_SILENCE = "skip_silence"
+        const val KEY_JUMP_BUTTONS = "jump_buttons"
+        const val KEY_SLEEP_BUTTON = "sleep_button"
+        const val KEY_EQUALIZER_BUTTON = "equalizer_button"
+        const val KEY_LATIN_BUTTON = "latin_button"
+        const val KEY_TIMING_BUTTONS = "timing_buttons"
         const val KEY_CROSSFADE = "crossfade_seconds"
         const val KEY_SPEED = "speed"
         const val KEY_SEMITONES = "semitones"

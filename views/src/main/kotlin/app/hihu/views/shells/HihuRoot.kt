@@ -92,6 +92,7 @@ import app.hihu.state.Playlists
 import app.hihu.state.Preferences
 import app.hihu.state.Radio
 import app.hihu.state.Search
+import app.hihu.state.SongChapters
 import app.hihu.state.SongLyrics
 import app.hihu.state.StreamQuality
 import app.hihu.ui.HihuTheme
@@ -147,6 +148,8 @@ class AppState(
     val playback: Playback,
     val radio: Radio,
     val lyrics: SongLyrics,
+    /** The chapters of the track playing, for the player. */
+    val chapters: SongChapters,
     /** The quality each streamed song opens in, and the pick for the song playing. */
     val streamQuality: StreamQuality,
     val explore: Explore,
@@ -370,7 +373,7 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                     CompositionLocalProvider(LocalCoverTransition provides cover) {
                         val live by app.playback.state.collectAsStateWithLifecycle()
                         saved.SaveableStateProvider("player") {
-                            PlayerScreen(live, app.playback, app.lyrics, app.preferences, app.streamQuality, app.sleepTimer, app.soundEffects, onClose = { navigator.pop() }, onQueue = { navigator.push(Destination.Queue) })
+                            PlayerScreen(live, app.playback, app.lyrics, app.chapters, app.preferences, app.streamQuality, app.sleepTimer, app.soundEffects, onClose = { navigator.pop() }, onQueue = { navigator.push(Destination.Queue) })
                         }
                     }
                 }

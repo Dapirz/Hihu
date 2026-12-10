@@ -39,15 +39,16 @@ import kotlinx.coroutines.delay
 
 /**
  * Picks when the music pauses: after a number of minutes, one of a few or any length set on a
- * slider, or at the end of the song. While a timer runs, it shows the time left and a button to
- * turn it off.
+ * slider, at the end of the song, or, given [onEndOfChapter] for a track with chapters, at the
+ * end of the chapter playing. While a timer runs, it shows the time left and a button to turn it off.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SleepSheet(timer: SleepTimer, onDismiss: () -> Unit) {
+fun SleepSheet(timer: SleepTimer, onEndOfChapter: (() -> Unit)?, onDismiss: () -> Unit) {
     val m = HihuTheme.metrics
     val endsAt by timer.endsAt.collectAsStateWithLifecycle()
     val atEnd by timer.atEndOfSong.collectAsStateWithLifecycle()
+    val atChapterEnd = timer.atChapterEnd.collectAsStateWithLifecycle().value != null
     var custom by rememberSaveable { mutableStateOf(false) }
     var customMinutes by rememberSaveable { mutableFloatStateOf(CUSTOM_DEFAULT.toFloat()) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -55,6 +56,7 @@ fun SleepSheet(timer: SleepTimer, onDismiss: () -> Unit) {
             Text(stringResource(R.string.sleep_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             val status = when {
                 atEnd -> stringResource(R.string.sleep_at_end_on)
+                atChapterEnd -> stringResource(R.string.sleep_at_chapter_end_on)
                 endsAt != null -> stringResource(R.string.sleep_left, timeLeft(endsAt ?: 0L))
                 else -> stringResource(R.string.sleep_off)
             }
@@ -82,6 +84,14 @@ fun SleepSheet(timer: SleepTimer, onDismiss: () -> Unit) {
                         onDismiss()
                     },
                     label = { Text(stringResource(R.string.sleep_at_end)) },
+                )
+                if (onEndOfChapter != null || atChapterEnd) FilterChip(
+                    selected = atChapterEnd,
+                    onClick = {
+                        onEndOfChapter?.invoke()
+                        onDismiss()
+                    },
+                    label = { Text(stringResource(R.string.sleep_at_chapter_end)) },
                 )
                 FilterChip(
                     selected = custom,
@@ -116,7 +126,7 @@ fun SleepSheet(timer: SleepTimer, onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.sleep_start)) }
             }
-            if (atEnd || endsAt != null) {
+            if (atEnd || atChapterEnd || endsAt != null) {
                 OutlinedButton(
                     onClick = {
                         timer.cancel()

@@ -47,6 +47,7 @@ import app.hihu.state.Radio
 import app.hihu.state.SavedQueue
 import app.hihu.state.Search
 import app.hihu.state.SearchHistory
+import app.hihu.state.SongChapters
 import app.hihu.state.SongLyrics
 import app.hihu.state.StreamQuality
 import app.hihu.music.FirstLyrics
@@ -184,6 +185,7 @@ class HihuApplication : Application() {
             // covers what it lacks, and the files on the phone, which YouTube Music does not know.
             streamQuality = streamQuality,
             lyrics = SongLyrics(FirstLyrics(listOf(youtube, Lrclib(versionName()))), playback, store, scope),
+            chapters = SongChapters(youtube, playback, scope),
             explore = Explore(youtube, youtube, scope),
             home = Home(youtube, youtube, history, favorites, hidden.rule, scope),
             recentSources = RecentSources(store, playlists, scope),

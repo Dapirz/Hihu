@@ -84,8 +84,10 @@ fun LyricsPane(
     val latinOn by preferences.lyricsLatin.collectAsStateWithLifecycle()
     // Offered only for lyrics with lines in another script.
     val latin = state.latin?.takeIf { latinOn }
+    val showLatin by preferences.latinButton.collectAsStateWithLifecycle()
+    val showTiming by preferences.timingButtons.collectAsStateWithLifecycle()
     val latinButton: @Composable () -> Unit = {
-        if (state.latin != null) LatinButton(latinOn, colors, preferences::setLyricsLatin)
+        if (state.latin != null && showLatin) LatinButton(latinOn, colors, preferences::setLyricsLatin)
     }
     val textButtons: @Composable () -> Unit = {
         state.lyrics?.let { found -> CopyAndShare(lyricsText(found, now), colors) }
@@ -118,7 +120,7 @@ fun LyricsPane(
                     TextSize(size, colors, preferences::setLyricsSize)
                     latinButton()
                     textButtons()
-                    Timing(state.offsetMs, colors, onShift = lyrics::shift, onReset = lyrics::resetOffset)
+                    if (showTiming) Timing(state.offsetMs, colors, onShift = lyrics::shift, onReset = lyrics::resetOffset)
                 }
             }
             else -> Column(Modifier.fillMaxSize()) {
