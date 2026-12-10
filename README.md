@@ -128,8 +128,9 @@ Built with Kotlin, Jetpack Compose and Media3.
 
 - Synced lyrics that follow the song, from YouTube Music, timed to the very recording, or else
   from LRCLIB. Tap a line to jump to it, move the timing, and make the text larger or smaller.
-- Lyrics in another script, like Korean, Japanese kana, Chinese or Cyrillic, can show Latin
-  letters under each line, worked out on the phone. Breaks with no singing show as dots.
+- Lyrics in another script, like Korean, Japanese, Chinese or Cyrillic, can show Latin letters
+  under each line, worked out on the phone. Japanese is read word by word, kanji included, with a
+  13 MB dictionary fetched the first time Japanese lyrics show. Breaks with no singing show as dots.
 - Copy or share the lyrics as text, and keep the screen on while they are open.
 
 ### Look and feel

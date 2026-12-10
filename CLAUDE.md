@@ -15,7 +15,9 @@ views/          screens/, shells/ (HihuRoot), chrome/ (mini player), shared/ (Ar
 state/          app-wide state holders and all async work: Playback, Library, Search, Collections, Pager,
                 SearchHistory, PlaylistImport, Home, RecentSources (the albums and playlists played from lately), Explore,
                 Moods, Radio, SongLyrics (with LyricsLatin, lyrics in Latin letters through
-                Android's ICU, offline), Downloads (behind the DownloadEngine interface),
+                Android's ICU, offline, and JapaneseReadings, Japanese read with Kuromoji, whose 13 MB
+                IPADIC jar is left out of the APK and fetched once from Maven Central, checked by
+                its SHA-256, only when Japanese lyrics show with Latin letters on), Downloads (behind the DownloadEngine interface),
                 Account (the signed-in session, encrypted with the Android Keystore in SessionStore),
                 AccountLikes (signed in, a heart is also liked on the account, one way, through a queue),
                 HiddenSongs (songs and artists never to come up again in a radio or on Home),
@@ -121,7 +123,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 `scripts/uitest.py` drives Hihu over adb and checks the main flows (Settings groups, playlists,
 sorting, removing songs, undoing a deletion, Home, Explore, Downloads, search, the equalizer,
-lyrics buttons, the queue, chapters, jump buttons, sleep at a chapter's end). It runs on the first
+lyrics buttons, kanji in Latin letters, the queue, chapters, jump buttons, sleep at a chapter's end). It runs on the first
 emulator by default; `--queue` adds the tests that replace the queue, `--list` shows them all.
 Run it with `python -I` after a change, extend it when a flow is added, and test by hand only
 what it cannot judge (how something sounds or looks). Hihu must be in English on the device.
