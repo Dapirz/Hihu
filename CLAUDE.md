@@ -120,8 +120,8 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 `scripts/uitest.py` drives Hihu over adb and checks the main flows (Settings groups, playlists,
-sorting, removing songs, search, the equalizer, lyrics buttons, the queue, chapters, jump
-buttons, sleep at a chapter's end). It runs on the first
+sorting, removing songs, undoing a deletion, Home, Explore, Downloads, search, the equalizer,
+lyrics buttons, the queue, chapters, jump buttons, sleep at a chapter's end). It runs on the first
 emulator by default; `--queue` adds the tests that replace the queue, `--list` shows them all.
 Run it with `python -I` after a change, extend it when a flow is added, and test by hand only
 what it cannot judge (how something sounds or looks). Hihu must be in English on the device.

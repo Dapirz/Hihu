@@ -111,7 +111,7 @@ Built with Kotlin, Jetpack Compose and Media3.
   around. Hihu warns before adding a song a playlist already has.
 - Hold a song to select several, then queue, add to a playlist, download or hide them at once,
   or take them out of the playlist they are in. Hold a playlist to delete several at once, or
-  rename or delete one from its menu.
+  rename or delete one from its menu; a deletion can be undone for a few seconds.
 - Search within your library, with or without accents.
 - Browse the music files on your phone, and play or shuffle all of them.
 
