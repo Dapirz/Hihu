@@ -124,7 +124,7 @@
     <string name="speed_value">%1$s×</string>
     <string name="speed_label">Kecepatan: %1$s</string>
     <string name="pitch_label">Nada: %1$s semitone</string>
-    <string name="speed_note">Berlaku untuk semua lagu sampai di-reset.</string>
+    <string name="speed_note">Berlaku untuk semua lagu sampai di-reset. Selain 1× dan nada asli, baterai lebih boros saat layar mati.</string>
     <string name="keep_streamed">Simpan lagu terakhir</string>
     <string name="keep_streamed_detail">Sampai 200 MB lagu yang baru diputar, jadi memutarnya lagi tidak memakai kuota.</string>
     <string name="section_stats">Statistik</string>
@@ -175,7 +175,7 @@
     <string name="send_log">Kirim log</string>
     <string name="send_log_detail">Untuk laporan bug, tanpa alamat web. Tidak ada yang terkirim sendiri.</string>
     <string name="quality_high">Tinggi</string>
-    <string name="quality_high_detail">Sekitar 160 kbps. Suara terbaik, paling boros kuota.</string>
+    <string name="quality_high_detail">Sekitar 160 kbps. Suara terbaik, paling boros kuota dan baterai.</string>
     <string name="quality_normal">Normal</string>
     <string name="quality_normal_detail">AAC, sekitar 128 kbps. Paling hemat baterai.</string>
     <string name="quality_saver">Hemat data</string>
@@ -384,7 +384,7 @@
         <item quantity="other">%d menit</item>
     </plurals>
     <string name="crossfade">Crossfade</string>
-    <string name="crossfade_detail">Lagu memudar ke lagu berikutnya saat berakhir</string>
+    <string name="crossfade_detail">Lagu memudar ke lagu berikutnya saat berakhir. Saat aktif, baterai lebih boros saat layar mati.</string>
     <plurals name="crossfade_seconds">
         <item quantity="other">%d detik</item>
     </plurals>

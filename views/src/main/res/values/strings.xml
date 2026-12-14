@@ -135,7 +135,7 @@
     <string name="speed_value">%1$s×</string>
     <string name="speed_label">Speed: %1$s</string>
     <string name="pitch_label">Pitch: %1$s semitones</string>
-    <string name="speed_note">Stays for every song until reset.</string>
+    <string name="speed_note">Stays for every song until reset. A speed other than 1× or a changed pitch uses more battery with the screen off.</string>
     <string name="keep_streamed">Keep recent songs</string>
     <string name="keep_streamed_detail">Up to 200 MB of songs just played, so playing them again uses no data.</string>
     <string name="section_stats">Stats</string>
@@ -189,7 +189,7 @@
     <string name="send_log">Send log</string>
     <string name="send_log_detail">For a bug report, with web addresses removed. Nothing is sent by itself.</string>
     <string name="quality_high">High</string>
-    <string name="quality_high_detail">About 160 kbps. Best sound, most data.</string>
+    <string name="quality_high_detail">About 160 kbps. Best sound, most data and battery.</string>
     <string name="quality_normal">Normal</string>
     <string name="quality_normal_detail">AAC, about 128 kbps. Easiest on the battery.</string>
     <string name="quality_saver">Data saver</string>
@@ -403,7 +403,7 @@
         <item quantity="other">%d minutes</item>
     </plurals>
     <string name="crossfade">Crossfade</string>
-    <string name="crossfade_detail">Each song fades into the next as it ends</string>
+    <string name="crossfade_detail">Each song fades into the next as it ends. While on, it uses more battery with the screen off.</string>
     <plurals name="crossfade_seconds">
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>

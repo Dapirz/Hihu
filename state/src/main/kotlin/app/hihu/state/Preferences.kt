@@ -263,8 +263,8 @@ class Preferences(context: Context) {
         prefs.edit().putString(KEY_QUALITY, value.name).apply()
     }
 
-    /** The quality songs are downloaded in; High at first, since a download is played many times. */
-    private val _qualityDownload = MutableStateFlow(read(KEY_QUALITY_DOWNLOAD, AudioQuality.High))
+    /** The quality songs are downloaded in; Normal at first, since AAC plays through the phone's audio chip. */
+    private val _qualityDownload = MutableStateFlow(read(KEY_QUALITY_DOWNLOAD, AudioQuality.Normal))
     val qualityDownload: StateFlow<AudioQuality> = _qualityDownload.asStateFlow()
 
     fun setQualityDownload(value: AudioQuality) {
