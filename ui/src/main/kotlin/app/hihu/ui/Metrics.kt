@@ -91,6 +91,8 @@ data class Metrics(
     val playerTopButton: Dp = 44.dp,
     /** The frequency and level beside each slider of the equalizer. */
     val eqLabel: Dp = 64.dp,
+    /** How softly the colour filling a sung word ends. */
+    val lyricFeather: Dp = 14.dp,
 )
 
 internal val LocalMetrics = staticCompositionLocalOf { Metrics() }

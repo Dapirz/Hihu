@@ -51,7 +51,7 @@ import app.hihu.state.SearchHistory
 import app.hihu.state.SongChapters
 import app.hihu.state.SongLyrics
 import app.hihu.state.StreamQuality
-import app.hihu.music.FirstLyrics
+import app.hihu.music.BestLyrics
 import app.hihu.music.lrclib.Lrclib
 import app.hihu.state.Store
 import app.hihu.views.shells.AppState
@@ -187,7 +187,7 @@ class HihuApplication : Application() {
             // covers what it lacks, and the files on the phone, which YouTube Music does not know.
             streamQuality = streamQuality,
             lyrics = SongLyrics(
-                FirstLyrics(listOf(youtube, Lrclib(versionName()))),
+                BestLyrics(listOf(youtube, Lrclib(versionName()))),
                 playback,
                 store,
                 // Kept apart from backups, as it can be fetched again.

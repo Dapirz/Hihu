@@ -30,7 +30,8 @@ class HihuDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VER
                 db.execSQL(statement)
             } catch (e: SQLiteException) {
                 // Already there after an older Hihu ran on this database (see onDowngrade).
-                if (e.message?.contains("already exists") != true) throw e
+                val message = e.message.orEmpty()
+                if ("already exists" !in message && "duplicate column name" !in message) throw e
             }
         }
     }
@@ -43,7 +44,7 @@ class HihuDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VER
 
     private companion object {
         const val NAME = "hihu.db"
-        const val VERSION = 11
+        const val VERSION = 12
 
         val SCHEMA = listOf(
             """
@@ -215,6 +216,11 @@ class HihuDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VER
                     saved_at INTEGER NOT NULL
                 )
                 """,
+            ),
+            12 to listOf(
+                // When each word of the synced lines is sung, one row per line of "synced", in the
+                // form `state.WordTimes` writes; null when only the lines are timed.
+                "ALTER TABLE saved_lyrics ADD COLUMN words TEXT",
             ),
         )
     }

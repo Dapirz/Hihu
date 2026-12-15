@@ -42,10 +42,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -59,13 +65,16 @@ import app.hihu.state.NowPlaying
 import app.hihu.state.SongLyrics
 import app.hihu.ui.CoverColors
 import app.hihu.ui.HihuTheme
+import app.hihu.ui.Motion
 import app.hihu.views.R
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * The lyrics in place of the cover. Synced lyrics follow the song, the current line bright and
- * kept a third of the way down; tapping a line seeks to it. Below them, the song's timing can be
+ * kept a third of the way down, its words filling as they are sung when the source timed them;
+ * tapping a line seeks to it. Below them, the song's timing can be
  * moved half a second at a time when the lines run early or late. Plain lyrics just scroll.
  */
 @Composable
@@ -153,35 +162,62 @@ fun LyricsPane(
 @Composable
 private fun Synced(lines: List<LyricLine>, latin: List<String?>?, source: String, offsetMs: Long, scale: Float, now: NowPlaying, colors: CoverColors, onSeek: (Long) -> Unit) {
     val m = HihuTheme.metrics
-    val position = smoothPosition(now)
+    val position = smoothPosition(now, byWord = remember(lines) { lines.any { it.words.isNotEmpty() } })
     val rows = remember(lines) { lyricRows(lines) }
     // -1 before the first line starts: nothing is lit yet, and the list waits at the top. Read
-    // through derivedStateOf, so the ten position updates a second redraw nothing until the line changes.
+    // through derivedStateOf, so the many position updates redraw nothing here until the line changes.
     val current by remember(rows, offsetMs) {
         derivedStateOf { rows.indexOfLast { it.timeMs + offsetMs <= position.value } }
     }
     val list = rememberLazyListState()
+    val layoutDirection = LocalLayoutDirection.current
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val third = with(LocalDensity.current) { (maxHeight / 3).roundToPx() }
-        LaunchedEffect(current) { list.animateScrollToItem(current.coerceAtLeast(0), -third) }
+        // The list's top padding already puts an item scrolled to a third of the way down.
+        val placed = remember(rows) { booleanArrayOf(false) }
+        LaunchedEffect(rows, current) {
+            val target = current.coerceAtLeast(0)
+            val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
+            when {
+                // New lyrics open at the line being sung, without running down to it.
+                !placed[0] -> {
+                    placed[0] = true
+                    list.scrollToItem(target)
+                }
+                // A line in view, as the next one is, glides into place; one further off is gone to.
+                item != null -> list.animateScrollBy(item.offset.toFloat(), Motion.scroll())
+                else -> list.animateScrollToItem(target)
+            }
+        }
         val seekHere = stringResource(R.string.lyrics_seek_here)
         LazyColumn(state = list, contentPadding = PaddingValues(vertical = maxHeight / 3), modifier = Modifier.fillMaxSize()) {
             itemsIndexed(rows, key = { i, row -> "$i:${row.timeMs}" }) { i, row ->
                 val active = i == current
+                val lit = animateFloatAsState(if (active) 1f else 0f, Motion.fade(), label = "lyric line")
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .clickable(onClickLabel = seekHere) { onSeek((row.timeMs + offsetMs).coerceAtLeast(0)) }
                         // The line being sung is told apart by more than its weight and colour.
                         .semantics { selected = active }
-                        .padding(vertical = m.gapSm),
+                        .padding(vertical = m.gapSm)
+                        // The line sung grows a little. Its weight stays, as bolder letters are
+                        // wider and would break the line elsewhere, moving all below it.
+                        .graphicsLayer {
+                            val size = REST_SCALE + (1f - REST_SCALE) * lit.value
+                            scaleX = size
+                            scaleY = size
+                            transformOrigin = TransformOrigin(if (layoutDirection == LayoutDirection.Rtl) 1f else 0f, 0.5f)
+                        },
                 ) {
-                    Text(
+                    LyricLineText(
                         row.text ?: BREAK,
-                        style = MaterialTheme.typography.titleLarge.scaled(scale),
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                        color = if (active) colors.content else colors.contentMuted,
+                        row.line?.let(lines::getOrNull)?.takeIf { row.text != null },
+                        position,
+                        offsetMs,
+                        lit,
+                        MaterialTheme.typography.titleLarge.scaled(scale).copy(fontWeight = FontWeight.Bold),
+                        colors,
                     )
                     row.line?.let { latin?.getOrNull(it) }?.let { LatinLine(it, scale, colors) }
                 }
@@ -199,8 +235,8 @@ private class LyricRow(val timeMs: Long, val text: String?, val line: Int?)
 
 /**
  * The rows of [lines], with a break marked where nothing is sung: before a late first line, at
- * every empty line, and inside a long gap between two lines, where the singing is guessed to end
- * a few seconds after the first of them, since lyrics only say where lines start.
+ * every empty line, and inside a long gap between two lines, once the first of them ends; most
+ * lyrics only say where lines start, and then it is guessed to end after a few seconds.
  */
 private fun lyricRows(lines: List<LyricLine>): List<LyricRow> {
     val rows = ArrayList<LyricRow>(lines.size + 4)
@@ -209,7 +245,10 @@ private fun lyricRows(lines: List<LyricLine>): List<LyricRow> {
         val blank = line.text.isBlank()
         rows += LyricRow(line.timeMs, line.text.takeUnless { blank }, i)
         val next = lines.getOrNull(i + 1) ?: return@forEachIndexed
-        if (!blank && next.timeMs - line.timeMs >= GAP_BREAK_MS) rows += LyricRow(line.timeMs + SUNG_GUESS_MS, null, null)
+        if (blank || next.timeMs - line.timeMs < GAP_BREAK_MS) return@forEachIndexed
+        val end = line.endMs ?: (line.timeMs + SUNG_GUESS_MS)
+        // A line held almost until the next leaves no break worth showing.
+        if (next.timeMs - end >= INTRO_BREAK_MS) rows += LyricRow(end, null, null)
     }
     return rows
 }
@@ -349,19 +388,26 @@ private fun Timing(offsetMs: Long, colors: CoverColors, onShift: (Long) -> Unit,
 
 /**
  * The playback position, moved on between the player's half-second updates so a line lights up
- * on time.
+ * on time: some 60 times a second [byWord], for words that fill as they are sung, else ten times. Where an
+ * update is a little off from what shows, the difference is made up over the next moments, so the
+ * fill never jerks; a seek or another song shows at once. Nothing runs while the screen is off.
  */
 @Composable
-private fun smoothPosition(now: NowPlaying): State<Long> {
+private fun smoothPosition(now: NowPlaying, byWord: Boolean): State<Long> {
     val position = remember { mutableLongStateOf(now.positionMs) }
-    LaunchedEffect(now.positionMs, now.isPlaying, now.speed) {
+    LaunchedEffect(now.positionMs, now.isPlaying, now.speed, byWord) {
         val base = now.positionMs
         val start = SystemClock.elapsedRealtime()
-        position.longValue = base
+        val ahead = (position.longValue - base).takeIf { now.isPlaying && abs(it) <= DRIFT_MS } ?: 0L
+        position.longValue = base + ahead
         while (now.isPlaying) {
-            delay(FRAME_MS)
+            delay(if (byWord) WORD_WAIT_MS else STEP_WAIT_MS)
+            // Then for the next frame: none come while Hihu is out of sight.
+            withFrameNanos { }
+            val passed = SystemClock.elapsedRealtime() - start
+            val left = ahead * (1f - passed.toFloat() / SETTLE_MS).coerceAtLeast(0f)
             // The song moves on at its playing speed, not at the clock's.
-            position.longValue = base + ((SystemClock.elapsedRealtime() - start) * now.speed).toLong()
+            position.longValue = base + (passed * now.speed + left).toLong()
         }
     }
     return position
@@ -383,13 +429,26 @@ private fun Source(source: String, colors: CoverColors) {
     )
 }
 
-private const val FRAME_MS = 100L
+private const val STEP_WAIT_MS = 100L
+
+/** Under one frame at 60 Hz, so each is used, and over one at 120 Hz, where every other is enough. */
+private const val WORD_WAIT_MS = 10L
+
+/** An update further off than this is a seek or another song. */
+private const val DRIFT_MS = 250L
+
+/** How long a smaller difference takes to be made up, under the half second between updates. */
+private const val SETTLE_MS = 450f
+
+/** How large a line not being sung shows, as a share of its full size. */
+private const val REST_SCALE = 0.95f
+
 private const val STEP_MS = 500L
 
 /** How a stretch with no singing shows among the lyrics. */
 private const val BREAK = "• • •"
 
-/** A first line this late leaves an intro long enough to mark. */
+/** This long without singing is a break long enough to mark, as before a late first line. */
 private const val INTRO_BREAK_MS = 8_000L
 
 /** Two lines this far apart have an instrumental stretch between them. */

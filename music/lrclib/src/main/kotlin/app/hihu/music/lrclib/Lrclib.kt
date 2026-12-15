@@ -16,8 +16,9 @@ import kotlin.math.abs
 
 /**
  * Lyrics from LRCLIB (lrclib.net), a free and open lyrics database that needs no account.
- * Only the title, artist and length of the song are sent. YouTube titles are cleaned first, so
- * "Faint (Official Music Video)" is looked up as "Faint". [version] is Hihu's, for the user agent.
+ * Only the title, artist, album and length of the song are sent. YouTube titles are cleaned first, so
+ * "Faint (Official Music Video)" is looked up as "Faint". Many songs have every word timed, which
+ * comes with the lines. [version] is Hihu's, for the user agent.
  */
 class Lrclib(version: String) : LyricsProvider {
     // LRCLIB asks clients to name themselves; this names the app and nothing about the user.
@@ -26,7 +27,11 @@ class Lrclib(version: String) : LyricsProvider {
     override suspend fun lyrics(song: Song): Lyrics? = withContext(Dispatchers.IO) {
         val (title, artist) = clean(song)
         val seconds = song.durationMs / 1000
-        exact(title, artist, song.album, seconds) ?: search(title, artist, seconds)
+        // An album named differently there hides the song, so it is asked for once more without:
+        // the search after that answers with whole lyrics of twenty songs, far more to fetch.
+        exact(title, artist, song.album, seconds)
+            ?: song.album?.let { exact(title, artist, null, seconds) }
+            ?: search(title, artist, seconds)
     }
 
     /** LRCLIB's exact lookup, which also matches on length within a couple of seconds. */
@@ -56,7 +61,11 @@ class Lrclib(version: String) : LyricsProvider {
         if (seconds <= 0) return entries.firstNotNullOfOrNull { toLyrics(it, seconds) }
         return entries
             .filter { abs(it.getDouble("duration") - seconds) <= MAX_LENGTH_GAP_S }
-            .sortedBy { abs(it.getDouble("duration") - seconds) }
+            .sortedWith(
+                // One with its words timed for this length comes before the others of this length.
+                compareByDescending<JsonObject> { it.getBoolean("hasWordSync", false) && sameLength(it, seconds) }
+                    .thenBy { abs(it.getDouble("duration") - seconds) },
+            )
             .firstNotNullOfOrNull { toLyrics(it, seconds) }
     }
 
@@ -67,14 +76,21 @@ class Lrclib(version: String) : LyricsProvider {
      */
     private fun toLyrics(json: JsonObject, seconds: Long): Lyrics? {
         if (json.getBoolean("instrumental", false)) return null
-        val sameLength = seconds > 0 && abs(json.getDouble("duration", 0.0) - seconds) <= SYNC_GAP_S
-        val timed = json.getString("syncedLyrics", null)?.let(::parseLrc)?.takeIf { it.isNotEmpty() }
+        val words = when (json.getBoolean("hasWordSync", false)) {
+            true -> json.getString("lyricsfile", null)?.let(::parseLyricsfile)?.takeIf { lines -> lines.any { it.words.isNotEmpty() } }
+            false -> null
+        }
+        val timed = words ?: json.getString("syncedLyrics", null)?.let(::parseLrc)?.takeIf { it.isNotEmpty() }
         val plain = json.getString("plainLyrics", null)?.takeIf { it.isNotBlank() }
             ?: timed?.joinToString("\n") { it.text }?.takeIf { it.isNotBlank() }
-        val synced = timed?.takeIf { sameLength }
+        val synced = timed?.takeIf { sameLength(json, seconds) }
         if (synced == null && plain == null) return null
         return Lyrics(synced, plain, SOURCE)
     }
+
+    /** Whether the times in [json] fit a song of [seconds]. */
+    private fun sameLength(json: JsonObject, seconds: Long): Boolean =
+        seconds > 0 && abs(json.getDouble("duration", 0.0) - seconds) <= SYNC_GAP_S
 
     /** GETs [path] with [query]; null on 404, which is how LRCLIB says it has nothing. */
     private fun get(path: String, query: List<Pair<String, String>>): String? {

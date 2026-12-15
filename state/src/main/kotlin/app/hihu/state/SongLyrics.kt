@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -217,9 +218,23 @@ class SongLyrics(
             // timing, or as having none, the providers are asked again, and the kept ones stand in
             // when they have nothing better or cannot be reached.
             val saved = savedOf(song.id)
-            if (saved != null && saved.lyrics?.synced != null) return@launch show(song.id, saved, offset)
+            if (saved?.lyrics?.synced != null) {
+                show(song.id, saved, offset)
+                if (!saved.lyrics.hasWords) addWords(song, offset)
+                return@launch
+            }
+            // Lines found first show while their words are looked for, but not at once: the words
+            // mostly come within moments, and the lyrics would change right after they appear.
+            var meanwhile: Job? = null
             try {
-                val lyrics = source.lyrics(withLength(song))
+                val lyrics = source.lyrics(withLength(song)) { early ->
+                    meanwhile = launch {
+                        delay(WORDS_WAIT_MS)
+                        val latin = latinOf(Found(early))
+                        _state.value = LyricsState(song.id, early, offsetMs = offset, latin = latin)
+                    }
+                }
+                meanwhile?.cancelAndJoin()
                 val found = when (saved != null && lyrics?.synced == null && saved.lyrics != null) {
                     true -> saved
                     false -> Found(lyrics)
@@ -229,6 +244,7 @@ class SongLyrics(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                meanwhile?.cancelAndJoin()
                 if (saved != null) return@launch show(song.id, saved, offset)
                 Log.w(TAG, "lyrics: cannot fetch lyrics", e)
                 _state.value = LyricsState(song.id, failed = true, offsetMs = offset)
@@ -236,10 +252,30 @@ class SongLyrics(
         }
     }
 
+    /**
+     * Looks for the word times of a downloaded song whose lyrics were kept with only its lines
+     * timed, and keeps and shows them when there are any by now. Offline it just leaves the lines.
+     */
+    private suspend fun addWords(song: Song, offset: Long) {
+        try {
+            val lyrics = source.lyrics(withLength(song))?.takeIf { it.hasWords } ?: return
+            write(song.id, lyrics)
+            show(song.id, Found(lyrics), offset)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.i(TAG, "lyrics: no word times for a kept song now")
+        }
+    }
+
     private suspend fun show(songId: String, found: Found, offset: Long) {
         val latin = latinOf(found)
         cache.put(songId, found)
-        _state.value = LyricsState(songId, found.lyrics, offsetMs = offset, latin = latin)
+        // Over lyrics already showing, the timing the user may have moved since stays.
+        _state.update { now ->
+            val moved = now.offsetMs.takeIf { now.songId == songId && now.lyrics != null }
+            LyricsState(songId, found.lyrics, offsetMs = moved ?: offset, latin = latin)
+        }
         prepareDictionary()
     }
 
@@ -273,6 +309,7 @@ class SongLyrics(
                 ContentValues().apply {
                     put("song_id", songId)
                     put("synced", lyrics?.synced?.joinToString("\n") { "${it.timeMs}\t${it.text.replace('\n', ' ')}" })
+                    put("words", WordTimes.write(lyrics?.synced))
                     put("plain", lyrics?.plain)
                     put("source", lyrics?.source)
                     put("saved_at", System.currentTimeMillis())
@@ -298,12 +335,12 @@ class SongLyrics(
     /** The lyrics kept for [songId], none found included, or null when nothing is kept. */
     private suspend fun savedOf(songId: String): Found? = try {
         store.run { db ->
-            db.rawQuery("SELECT synced, plain, source FROM saved_lyrics WHERE song_id = ?", arrayOf(songId)).all { row ->
+            db.rawQuery("SELECT synced, plain, source, words FROM saved_lyrics WHERE song_id = ?", arrayOf(songId)).all { row ->
                 val synced = row.getString(0)?.lineSequence()?.mapNotNull { line ->
                     val tab = line.indexOf('\t')
                     if (tab < 0) return@mapNotNull null
                     line.substring(0, tab).toLongOrNull()?.let { LyricLine(it, line.substring(tab + 1)) }
-                }?.toList()?.takeIf { it.isNotEmpty() }
+                }?.toList()?.takeIf { it.isNotEmpty() }?.let { WordTimes.read(row.getString(3), it) }
                 val plain = row.getString(1)
                 Found(if (synced == null && plain == null) null else Lyrics(synced, plain, row.getString(2).orEmpty()))
             }.firstOrNull()
@@ -330,6 +367,7 @@ class SongLyrics(
         /** How far the synced lines can be moved, earlier or later. */
         const val MAX_OFFSET_MS = 30_000L
         private const val LENGTH_WAIT_MS = 5_000L
+        private const val WORDS_WAIT_MS = 800L
         private const val TAG = "Hihu"
         private const val MAX_CACHED = 50
         private const val SAVE_DELAY_MS = 1_000L
