@@ -31,8 +31,9 @@ state/          app-wide state holders and all async work: Playback, Library, Se
 music/          models and provider interfaces only (Song, Collection, Page, SongLibrary, MusicSearch,
                 MusicBrowse, MusicAccount, StreamResolver), pure Kotlin
 music/local/    the MediaStore provider
-music/lrclib/   lyrics from lrclib.net (title, artist and length only), parsed with NewPipe's nanojson;
-                asked after YouTube Music, which has timed lyrics for the very recording
+music/lrclib/   lyrics from lrclib.net (title, artist, album and length only), parsed with NewPipe's nanojson,
+                with every word timed for many songs (Lyricsfile.kt), which win over YouTube Music's
+                timed lines (`BestLyrics` in music); those are asked first, being for the very recording
 music/spotify/  public Spotify playlists and albums, read from the embed page (first 100 tracks, no account),
                 for PlaylistImport to find their songs on YouTube Music (MusicSearch.matchSong)
 music/youtube/  YouTube Music through NewPipeExtractor: search by kind, suggestions, album and artist
