@@ -42,8 +42,9 @@ interface LyricsProvider {
  * replace the timed lines of an earlier provider when they are of the same song. A provider
  * that cannot be reached is skipped; only when none found anything and one of them failed does
  * this throw, so the caller can offer to try again instead of saying there are no lyrics.
+ * While [words] says no, timed lines are enough, and the providers after them are not asked.
  */
-class BestLyrics(private val providers: List<LyricsProvider>) : LyricsProvider {
+class BestLyrics(private val providers: List<LyricsProvider>, private val words: () -> Boolean) : LyricsProvider {
     override suspend fun lyrics(song: Song): Lyrics? = lyrics(song) {}
 
     override suspend fun lyrics(song: Song, early: (Lyrics) -> Unit): Lyrics? {
@@ -56,6 +57,7 @@ class BestLyrics(private val providers: List<LyricsProvider>) : LyricsProvider {
                 when {
                     found.hasWords && lines?.let { sameText(it, found) } != false -> return found
                     found.synced == null -> plain = plain ?: found
+                    !words() -> return found
                     lines == null -> {
                         lines = found
                         if (provider !== providers.last()) early(found)

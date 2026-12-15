@@ -118,6 +118,7 @@ fun SettingsScreen(
     val timingButtons by preferences.timingButtons.collectAsStateWithLifecycle()
     val pauseOnMute by preferences.pauseOnMute.collectAsStateWithLifecycle()
     val stopOnClose by preferences.stopOnClose.collectAsStateWithLifecycle()
+    val lyricsWords by preferences.lyricsWords.collectAsStateWithLifecycle()
     val lyricsAwake by preferences.lyricsAwake.collectAsStateWithLifecycle()
     val qualityDownload by preferences.qualityDownload.collectAsStateWithLifecycle()
     val downloadLikes by preferences.downloadLikes.collectAsStateWithLifecycle()
@@ -314,6 +315,12 @@ fun SettingsScreen(
                 )
             }
             SettingsCard(R.string.lyrics) {
+                Toggle(
+                    title = R.string.lyrics_words,
+                    detail = R.string.lyrics_words_detail,
+                    checked = lyricsWords,
+                    onChange = preferences::setLyricsWords,
+                )
                 Toggle(
                     title = R.string.lyrics_awake,
                     detail = R.string.lyrics_awake_detail,

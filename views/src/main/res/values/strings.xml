@@ -238,6 +238,8 @@
     <string name="lyrics_copy_label">Copy the lyrics</string>
     <string name="lyrics_copied">Lyrics copied</string>
     <string name="lyrics_share_label">Share the lyrics</string>
+    <string name="lyrics_words">Word by word</string>
+    <string name="lyrics_words_detail">Words fill with colour as they are sung, for songs that have their times. Uses more battery while the lyrics are open, and asks lrclib.net about every song whose lyrics you open or download.</string>
     <string name="lyrics_awake">Keep screen on</string>
     <string name="lyrics_awake_detail">While the lyrics are open.</string>
     <string name="pause_on_mute">Pause at zero volume</string>

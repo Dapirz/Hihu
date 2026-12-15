@@ -187,12 +187,13 @@ class HihuApplication : Application() {
             // covers what it lacks, and the files on the phone, which YouTube Music does not know.
             streamQuality = streamQuality,
             lyrics = SongLyrics(
-                BestLyrics(listOf(youtube, Lrclib(versionName()))),
+                BestLyrics(listOf(youtube, Lrclib(versionName()))) { preferences.lyricsWords.value },
                 playback,
                 store,
                 // Kept apart from backups, as it can be fetched again.
                 JapaneseReadings(File(noBackupFilesDir, "kuromoji")),
                 preferences.lyricsLatin,
+                preferences.lyricsWords,
                 scope,
             ),
             chapters = SongChapters(youtube, playback, store, scope),

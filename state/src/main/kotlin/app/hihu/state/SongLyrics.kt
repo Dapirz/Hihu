@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -47,7 +48,8 @@ data class LyricsState(
  * once; a song played again comes from memory, and so does finding none. The timing the user
  * sets for a song's synced lines with [shift] is kept in the database and comes back with it.
  * Japanese lyrics fetch the dictionary of [japanese] once, the first time they show while
- * [latinOn] is set; their lines have no Latin letters until it is here.
+ * [latinOn] is set; their lines have no Latin letters until it is here. Word times are only
+ * looked for while [wordsOn] is set; [source] has to heed it as well.
  */
 class SongLyrics(
     private val source: LyricsProvider,
@@ -55,6 +57,7 @@ class SongLyrics(
     private val store: Store,
     private val japanese: JapaneseReadings,
     private val latinOn: StateFlow<Boolean>,
+    private val wordsOn: StateFlow<Boolean>,
     private val scope: CoroutineScope,
 ) {
     private val _state = MutableStateFlow(LyricsState())
@@ -126,6 +129,17 @@ class SongLyrics(
             }
         }
         scope.launch { latinOn.collect { if (it) prepareDictionary() } }
+        scope.launch { wordsOn.drop(1).collect { if (it) lookAgain() } }
+    }
+
+    /** Forgets the lyrics found without looking for word times; those on screen are fetched again now, else once shown. */
+    private fun lookAgain() {
+        cache.evictAll()
+        if (_state.value.lyrics?.hasWords == true) return
+        when (watchers.value > 0) {
+            true -> load(playback.state.value.song)
+            false -> load(null)
+        }
     }
 
     /**
@@ -220,7 +234,7 @@ class SongLyrics(
             val saved = savedOf(song.id)
             if (saved?.lyrics?.synced != null) {
                 show(song.id, saved, offset)
-                if (!saved.lyrics.hasWords) addWords(song, offset)
+                if (wordsOn.value && !saved.lyrics.hasWords) addWords(song, offset)
                 return@launch
             }
             // Lines found first show while their words are looked for, but not at once: the words

@@ -223,6 +223,8 @@
     <string name="lyrics_copy_label">Salin lirik</string>
     <string name="lyrics_copied">Lirik disalin</string>
     <string name="lyrics_share_label">Bagikan lirik</string>
+    <string name="lyrics_words">Kata per kata</string>
+    <string name="lyrics_words_detail">Kata terisi warna saat dinyanyikan, untuk lagu yang punya waktunya. Lebih boros baterai selama lirik terbuka, dan menanyakan setiap lagu yang liriknya dibuka atau diunduh ke lrclib.net.</string>
     <string name="lyrics_awake">Layar tetap menyala</string>
     <string name="lyrics_awake_detail">Selama lirik terbuka.</string>
     <string name="pause_on_mute">Jeda saat volume nol</string>

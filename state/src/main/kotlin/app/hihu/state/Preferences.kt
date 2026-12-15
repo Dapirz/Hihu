@@ -189,6 +189,18 @@ class Preferences(context: Context) {
         prefs.edit().putBoolean(KEY_LYRICS_LATIN, value).apply()
     }
 
+    /**
+     * Filling lyrics word by word as they are sung, which asks LRCLIB about every song whose lyrics
+     * show. Off, they follow line by line. On by default.
+     */
+    private val _lyricsWords = MutableStateFlow(prefs.getBoolean(KEY_LYRICS_WORDS, true))
+    val lyricsWords: StateFlow<Boolean> = _lyricsWords.asStateFlow()
+
+    fun setLyricsWords(value: Boolean) {
+        _lyricsWords.value = value
+        prefs.edit().putBoolean(KEY_LYRICS_WORDS, value).apply()
+    }
+
     /** Keeping the screen on while the lyrics are open, to sing along. Off by default. */
     private val _lyricsAwake = MutableStateFlow(prefs.getBoolean(KEY_LYRICS_AWAKE, false))
     val lyricsAwake: StateFlow<Boolean> = _lyricsAwake.asStateFlow()
@@ -412,6 +424,7 @@ class Preferences(context: Context) {
         const val NORMAL_SPEED = 1f
         const val KEY_LYRICS_LATIN = "lyrics_latin"
         const val KEY_LYRICS_AWAKE = "lyrics_awake"
+        const val KEY_LYRICS_WORDS = "lyrics_words"
         const val KEY_PAUSE_ON_MUTE = "pause_on_mute"
         const val KEY_STOP_ON_CLOSE = "stop_on_close"
     }

@@ -106,6 +106,7 @@ fun LyricsPane(
         lyrics.setVisible(true)
         onDispose { lyrics.setVisible(false) }
     }
+    val byWord by preferences.lyricsWords.collectAsStateWithLifecycle()
     // Asked for in Settings: the screen stays on while the lyrics are open, to sing along.
     val awake by preferences.lyricsAwake.collectAsStateWithLifecycle()
     val view = LocalView.current
@@ -124,7 +125,14 @@ fun LyricsPane(
             }
             found == null -> Note(stringResource(R.string.lyrics_missing), colors)
             found.synced != null -> Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f)) { Synced(found.synced!!, latin?.synced, found.source, state.offsetMs, scale, now, colors, onSeek) }
+                // Word times found or kept before are left out while they are turned off in Settings.
+                val lines = remember(found, byWord) {
+                    when (byWord) {
+                        true -> found.synced!!
+                        false -> found.synced!!.map { it.copy(words = emptyList()) }
+                    }
+                }
+                Box(Modifier.weight(1f)) { Synced(lines, latin?.synced, found.source, state.offsetMs, scale, now, colors, onSeek) }
                 LyricsControls {
                     TextSize(size, colors, preferences::setLyricsSize)
                     latinButton()
