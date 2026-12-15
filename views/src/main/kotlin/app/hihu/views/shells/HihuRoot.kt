@@ -1,8 +1,9 @@
 package app.hihu.views.shells
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.VisibilityThreshold
+import app.hihu.ui.Motion
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -553,8 +554,8 @@ private fun isOverlay(destination: Destination) = when (destination) {
 
 /** The player rises from the bottom and sinks back; the other full screens slide in from the side. */
 private fun overlayTransition(from: Destination?, to: Destination?): ContentTransform {
-    val spec = tween<IntOffset>(TRANSITION_MS)
-    val fade = tween<Float>(TRANSITION_MS)
+    val spec = Motion.move(IntOffset.VisibilityThreshold)
+    val fade = Motion.fade<Float>()
     val player = to == Destination.Player || (to == null && from == Destination.Player)
     val opening = to != null && (from == null || from == Destination.Player)
     return when {
@@ -568,8 +569,8 @@ private fun overlayTransition(from: Destination?, to: Destination?): ContentTran
 
 /** Opening something slides it in from the right and going back slides it away; tabs just fade. */
 private fun screenTransition(from: Pair<Destination, Int>, to: Pair<Destination, Int>): ContentTransform {
-    val spec = tween<IntOffset>(TRANSITION_MS)
-    val fade = tween<Float>(TRANSITION_MS)
+    val spec = Motion.move(IntOffset.VisibilityThreshold)
+    val fade = Motion.fade<Float>()
     return when {
         to.second > from.second -> (slideInHorizontally(spec) { it / SLIDE_PART } + fadeIn(fade)) togetherWith fadeOut(fade)
         to.second < from.second -> fadeIn(fade) togetherWith (slideOutHorizontally(spec) { it / SLIDE_PART } + fadeOut(fade))
@@ -577,7 +578,6 @@ private fun screenTransition(from: Pair<Destination, Int>, to: Pair<Destination,
     }
 }
 
-private const val TRANSITION_MS = 200
 /** Screens slide this fraction of their size, not all the way, so the move stays light. */
 private const val SLIDE_PART = 4
 

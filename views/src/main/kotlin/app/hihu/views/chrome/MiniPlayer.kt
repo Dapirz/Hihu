@@ -3,16 +3,10 @@ package app.hihu.views.chrome
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
@@ -46,6 +40,7 @@ import app.hihu.views.R
 import app.hihu.views.shared.Artwork
 import app.hihu.views.shared.nowPlayingCover
 import app.hihu.views.shared.rememberCoverColors
+import app.hihu.views.shared.swipeToSkip
 
 /**
  * The floating pill above the bottom edge while something is loaded, tinted by the cover, with a
@@ -70,30 +65,12 @@ fun MiniPlayer(
         contentColor = colors.content,
         disabledContentColor = colors.contentMuted,
     )
-    val current by rememberUpdatedState(now)
-    val next by rememberUpdatedState(onNext)
-    val previous by rememberUpdatedState(onPrevious)
-    var shift by remember { mutableFloatStateOf(0f) }
     Surface(
         color = colors.tint,
         contentColor = colors.content,
         shape = RoundedCornerShape(m.radiusPill),
         shadowElevation = m.navShadow,
-        modifier = modifier
-            .graphicsLayer { translationX = shift }
-            .pointerInput(Unit) {
-                val limit = m.swipeDistance.toPx()
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        when {
-                            shift < -limit && current.hasNext -> next()
-                            shift > limit && current.hasPrevious -> previous()
-                        }
-                        shift = 0f
-                    },
-                    onDragCancel = { shift = 0f },
-                ) { _, dx -> shift += dx }
-            },
+        modifier = modifier.swipeToSkip(now, onPrevious, onNext),
     ) {
         Box {
             Row(

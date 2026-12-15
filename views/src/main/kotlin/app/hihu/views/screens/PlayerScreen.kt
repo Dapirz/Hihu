@@ -15,7 +15,6 @@ import app.hihu.state.SleepTimer
 import app.hihu.state.SoundEffects
 import app.hihu.views.chrome.SleepSheet
 import app.hihu.views.chrome.EqualizerSheet
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,9 +55,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.Alignment
@@ -69,6 +70,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,7 +108,12 @@ import app.hihu.views.chrome.ShareItem
 import app.hihu.views.chrome.LocalSongActions
 import app.hihu.views.chrome.MenuItem
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.hihu.ui.Motion
 import app.hihu.views.shared.Artwork
+import app.hihu.views.shared.LocalCoverTransition
+import app.hihu.views.shared.swipeToSkip
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import app.hihu.views.shared.fadeToBottom
 import app.hihu.views.shared.nowPlayingCover
 import app.hihu.views.shared.formatDuration
@@ -166,6 +175,19 @@ fun PlayerScreen(
     val close by rememberUpdatedState(onClose)
     // How far the view is dragged down; it follows the finger at half the distance.
     var pulled by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val settling = remember { arrayOfNulls<Job>(1) }
+    // Let go: far enough down it closes, sliding on from where it is, else it springs back up.
+    fun letGo(limit: Float) {
+        settling[0]?.cancel()
+        when (pulled > limit) {
+            true -> close()
+            false -> settling[0] = scope.launch { animate(pulled, 0f, animationSpec = Motion.settle(Motion.PIXEL)) { value, _ -> pulled = value } }
+        }
+    }
+    // Opened again before it was gone, it comes back up from there.
+    val staying = LocalCoverTransition.current?.side?.transition?.targetState != EnterExitState.PostExit
+    LaunchedEffect(staying) { if (staying && pulled > 0f) letGo(Float.MAX_VALUE) }
     val limit = with(LocalDensity.current) { m.swipeDistance.toPx() }
     // The lyrics list keeps every drag for itself; what it does not use at its top pulls the view
     // down here, so it closes from over the lyrics too.
@@ -173,6 +195,8 @@ fun PlayerScreen(
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (pulled <= 0f || available.y >= 0f) return Offset.Zero
+                // Caught while it springs back: the finger has it again.
+                settling[0]?.cancel()
                 val used = maxOf(available.y, -pulled)
                 pulled += used
                 return Offset(0f, used)
@@ -180,14 +204,14 @@ fun PlayerScreen(
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                settling[0]?.cancel()
                 pulled += available.y
                 return Offset(0f, available.y)
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
                 if (pulled <= 0f) return Velocity.Zero
-                if (pulled > limit) close()
-                pulled = 0f
+                letGo(limit)
                 return available
             }
         }
@@ -225,10 +249,14 @@ fun PlayerScreen(
     // The lyrics, when they show, or the cover at [side], which a sideways swipe skips.
     val stage: @Composable (Modifier, Dp, Dp, Alignment) -> Unit = { modifier, side, radius, align ->
         // A broadcast has no lyrics to follow.
-        when (showLyrics && !now.live) {
-            true -> Box(modifier) { LyricsPane(lyrics, preferences, now, colors, onSeek = playback::seekTo) }
-            false -> Box(modifier, contentAlignment = align) {
-                SwipeToSkip(now, playback) { Artwork(now.artworkUri, side, Modifier.nowPlayingCover(), radius = radius) }
+        Crossfade(showLyrics && !now.live, modifier, Motion.fade(), label = "lyrics or cover") { lyricsShown ->
+            when (lyricsShown) {
+                true -> LyricsPane(lyrics, preferences, now, colors, onSeek = playback::seekTo)
+                false -> Box(Modifier.fillMaxSize(), contentAlignment = align) {
+                    Box(Modifier.swipeToSkip(now, playback::previous, playback::next)) {
+                        Artwork(now.artworkUri, side, Modifier.nowPlayingCover(), radius = radius)
+                    }
+                }
             }
         }
     }
@@ -287,12 +315,10 @@ fun PlayerScreen(
                 .pointerInput(Unit) {
                     val limit = m.swipeDistance.toPx()
                     detectVerticalDragGestures(
-                        onDragEnd = {
-                            if (pulled > limit) close()
-                            pulled = 0f
-                        },
-                        onDragCancel = { pulled = 0f },
-                    ) { _, dy -> pulled += dy }
+                        onDragStart = { settling[0]?.cancel() },
+                        onDragEnd = { letGo(limit) },
+                        onDragCancel = { letGo(Float.MAX_VALUE) },
+                    ) { _, dy -> pulled = (pulled + dy).coerceAtLeast(0f) }
                 },
         ) {
             val wide = maxWidth > maxHeight && maxWidth >= m.twoColumnMin
@@ -647,36 +673,6 @@ private fun Transport(now: NowPlaying, playback: Playback, colors: CoverColors) 
         IconButton(onClick = playback::cycleRepeat, colors = if (now.repeat == Repeat.Off) idle else toggled) {
             Icon(painterResource(repeatIcon), stringResource(repeatLabel), Modifier.size(m.iconMd))
         }
-    }
-}
-
-/**
- * [content], here the cover, follows a sideways drag; let go far enough and the song changes:
- * to the left for the next one, to the right for the previous, when there is one.
- */
-@Composable
-private fun SwipeToSkip(now: NowPlaying, playback: Playback, content: @Composable () -> Unit) {
-    val m = HihuTheme.metrics
-    val current by rememberUpdatedState(now)
-    var shift by remember { mutableFloatStateOf(0f) }
-    Box(
-        Modifier
-            .graphicsLayer { translationX = shift }
-            .pointerInput(Unit) {
-                val limit = m.swipeDistance.toPx()
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        when {
-                            shift < -limit && current.hasNext -> playback.next()
-                            shift > limit && current.hasPrevious -> playback.previous()
-                        }
-                        shift = 0f
-                    },
-                    onDragCancel = { shift = 0f },
-                ) { _, dx -> shift += dx }
-            },
-    ) {
-        content()
     }
 }
 
