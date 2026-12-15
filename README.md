@@ -127,7 +127,8 @@ Built with Kotlin, Jetpack Compose and Media3.
 ### Lyrics
 
 - Synced lyrics that follow the song, its words filling with colour as they are sung when LRCLIB has
-  them timed word by word, else line by line from YouTube Music or LRCLIB. Tap a line to jump to it, move the timing, and make the text larger or smaller.
+  them timed word by word, else line by line from YouTube Music or LRCLIB. The words can be turned
+  off in Settings. Tap a line to jump to it, move the timing, and make the text larger or smaller.
 - Lyrics in another script, like Korean, Japanese, Chinese or Cyrillic, can show Latin letters
   under each line, worked out on the phone. Japanese is read word by word, kanji included, with a
   13 MB dictionary fetched the first time Japanese lyrics show. Breaks with no singing show as dots.
@@ -158,8 +159,9 @@ with the Android Keystore, and goes only to YouTube Music. YouTube does not allo
 sign in this way, so it could limit the account.
 Opening the lyrics of a song from YouTube asks YouTube Music. For every song, files on your phone
 too, Hihu also sends the title, artist, album and length to lrclib.net, and nothing else, to find
-when each word is sung. Lyrics are only looked up
-while they are on screen, or when a song is downloaded, to keep them with it.
+when each word is sung. With "Word by word" off in Settings it does so only for files on your phone
+and songs YouTube Music has no timed lyrics for. Lyrics are only looked up while they are on
+screen, or when a song is downloaded, to keep them with it.
 Importing a Spotify playlist opens its public page on open.spotify.com, with no account, and
 looks for each song on YouTube Music.
 
