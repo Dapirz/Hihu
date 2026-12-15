@@ -238,7 +238,7 @@ def test_settings(d):
         "Streaming": ["on Wi-Fi", "Keep recent songs"],
         "Sound": ["Skip silence", "Crossfade", "Equalizer"],
         "Player buttons": ["Jump buttons", "Sleep timer button", "Equalizer button"],
-        "Lyrics": ["Keep screen on", "Latin letters button", "Timing buttons"],
+        "Lyrics": ["Word by word", "Keep screen on", "Latin letters button", "Timing buttons"],
     }
     seen, labels = [], []
     for _ in range(14):
