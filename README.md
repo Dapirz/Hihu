@@ -61,6 +61,8 @@ Built with Kotlin, Jetpack Compose and Media3.
   title; tap it to see them all and jump to one.
 - Live broadcasts, like 24/7 lofi radios, play as sound only, marked LIVE in place of a length. They cannot be downloaded.
 - A stream that drops is tried again by itself, and waits for the network when the phone is offline.
+- A long title gets smaller letters and a third line in the player, and shows whole when tapped
+  if it is still cut off.
 - Notification, lockscreen and headset controls, with a heart to add the song to your
   favourites. A headset's play button picks up the last queue after Hihu was closed, and
   optionally a paused song carries on when headphones connect.
@@ -126,9 +128,9 @@ Built with Kotlin, Jetpack Compose and Media3.
 
 ### Lyrics
 
-- Synced lyrics that follow the song, its words filling with colour as they are sung when LRCLIB has
-  them timed word by word, else line by line from YouTube Music or LRCLIB. The words can be turned
-  off in Settings. Tap a line to jump to it, move the timing, and make the text larger or smaller.
+- Synced lyrics that follow the song, each word filling with colour as it is sung when LRCLIB has
+  the words timed, else line by line from YouTube Music or LRCLIB. Word by word can be turned off
+  in Settings. Tap a line to jump to it, move the timing, and make the text larger or smaller.
 - Lyrics in another script, like Korean, Japanese, Chinese or Cyrillic, can show Latin letters
   under each line, worked out on the phone. Japanese is read word by word, kanji included, with a
   13 MB dictionary fetched the first time Japanese lyrics show. Breaks with no singing show as dots.
@@ -174,6 +176,10 @@ new release installs over the last one and keeps your favourites, playlists and 
 Hihu needs Android 10 or newer.
 
 ## Reporting a bug
+
+When no song from YouTube plays, search finds nothing, or songs stop after about a minute, YouTube
+has most likely changed something: try the [latest release](../../releases/latest) first. The files
+on your phone and your downloads keep playing.
 
 Open an issue with the **Bug report** template. In Hihu, **Settings → About → Send log** shares
 Hihu's own log from this run, with web addresses taken out, to paste into it.

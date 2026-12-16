@@ -42,7 +42,8 @@ music/youtube/  YouTube Music through NewPipeExtractor: search by kind, suggesti
                 second signed client for the account's library and its playlists),
                 the trending chart from YouTube Music's own charts page (charts.youtube.com now wants a
                 reCAPTCHA token, which Hihu does not get around), and resolving
-                `hihu-yt://` URIs to audio streams, opening shared playlist links (PlaylistLinks), and each
+                `hihu-yt://` URIs to audio streams (asking only for the streams, as one anonymous visitor per run,
+                since YouTube cuts some visitors off a minute into each song: HttpDownloader), opening shared playlist links (PlaylistLinks), and each
                 song's loudness from YouTube's iOS player answer (YouTubeLoudness, SongLoudness)
 router/         Destination (tabs, collections, playlists, queue, settings, player) and the Navigator back stack, pure Kotlin
 storage/        hihu.db on the platform's SQLite: schema and upgrades only; the queries live in state
@@ -79,6 +80,11 @@ views → ui, router
 - A live broadcast has no file. Asked for under its plain URI, the resolver throws
   `LiveStreamException`; the service then opens it again under `LiveStreams.uriOf` as HLS, which
   resolves to the broadcast's playlist (sound and picture apart; video tracks are turned off).
+- A song is resolved through `HttpDownloader.streamsOnly`, which leaves out what NewPipe asks for
+  beyond the streams (about 0.1 s against 0.9 s), and as one visitor kept in memory for the run.
+  YouTube cuts some visitors off a little after the first megabyte of every song (403 on the
+  second chunk); `invalidate` then lets that visitor go. Anything else of a video, like its
+  chapters, is asked for apart, never while resolving.
 - `music/youtube` is the only module that knows NewPipeExtractor. Its R8 rules live in
   `app/proguard-rules.pro`; a release build that cannot search usually means a missing keep rule.
 
@@ -136,6 +142,15 @@ Debug builds use the machine's debug key under the package suffix `.debug`.
 
 `local.properties` (ignored) holds `sdk.dir`. compileSdk is 37 because Compose 1.12 needs it;
 minSdk is 29.
+
+## Keeping up with YouTube
+
+Streaming breaks when YouTube changes something, whatever account is signed in, as songs are always
+streamed anonymously. Look for a new NewPipeExtractor release first: raise `newpipe` in
+`gradle/libs.versions.toml`, and `nanojson` to the commit that release depends on. Then check on a
+device that a song plays past its first minute, that skipping to a new song takes under a second,
+and search, a broadcast, a long mix's chapters and a download. `HttpDownloader` counts on NewPipe
+taking the streams as the visionOS client and on its request paths: check those on every update.
 
 ## Code style
 
