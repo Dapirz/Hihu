@@ -38,6 +38,7 @@ import app.hihu.music.Song
 import app.hihu.music.StreamResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.ListExtractor.InfoItemsPage
@@ -86,9 +87,10 @@ class YouTubeMusic(
 ) : MusicSearch, MusicBrowse, MusicRadio, MusicCharts, MusicFeed, PlaylistLinks, LyricsProvider, ChapterSource, MusicAccount, MusicVersions, SongLoudness, StreamResolver {
 
     private val service = ServiceList.YouTube
+    private val http = HttpDownloader()
     private val resolved = ConcurrentHashMap<String, Cached>()
 
-    /** The chapters of each video opened, by id, kept from opening it so they need no request of their own. */
+    /** The chapters of each video opened, by id, as far as they were asked for. */
     private val chaptersOf = ConcurrentHashMap<String, List<Chapter>>()
 
     /** Whether each video id seen is a music video (true) or a song (false). */
@@ -107,7 +109,7 @@ class YouTubeMusic(
     init {
         val country = locale.country.ifBlank { FALLBACK_COUNTRY }
         val language = locale.language.ifBlank { "en" }
-        NewPipe.init(HttpDownloader(), Localization(locale.language, country), ContentCountry(country))
+        NewPipe.init(http, Localization(locale.language, country), ContentCountry(country))
         feed = YouTubeFeed(InnerTube(language, country), kinds)
         account = YouTubeFeed(InnerTube(language, country) { session }, kinds)
     }
@@ -540,12 +542,19 @@ class YouTubeMusic(
         val key = "$id@$wanted"
         if (!live) resolved[key]?.takeIf { it.expiresAt > now }?.let { return it.stream }
 
-        val info = StreamInfo.getInfo(service, "$WATCH_URL$id")
-        runCatching { keepChapters(id, info) }
+        val info = service.getStreamExtractor("$WATCH_URL$id")
+        try {
+            http.streamsOnly { info.fetchPage() }
+        } catch (e: SignInConfirmNotBotException) {
+            // YouTube turns this visitor away, not the song.
+            http.forgetVisitor(http.visitor)
+            throw e
+        }
+        val visitor = http.visitor
         if (info.streamType == StreamType.LIVE_STREAM) {
             // Only the Apple client's playlist keeps the sound apart from the picture.
             val playlist = info.hlsUrl.takeIf { it.isNotEmpty() } ?: error("youtube: no live stream for $id")
-            resolved[liveKey] = Cached(ResolvedStream(playlist, headersFor(playlist)), now + LIVE_TTL_MS)
+            resolved[liveKey] = Cached(ResolvedStream(playlist, headersFor(playlist)), now + LIVE_TTL_MS, visitor)
             if (live) return resolved.getValue(liveKey).stream
             throw LiveStreamException(uri)
         }
@@ -560,11 +569,12 @@ class YouTubeMusic(
         val stream = ResolvedStream(audio.content, headersFor(audio.content))
         // Expired addresses go as new ones come, so the map holds only the songs of the last hours.
         resolved.values.removeIf { it.expiresAt <= now }
-        resolved[key] = Cached(stream, now + STREAM_TTL_MS)
+        resolved[key] = Cached(stream, now + STREAM_TTL_MS, visitor)
         return stream
     }
 
-    private class Cached(val stream: ResolvedStream, val expiresAt: Long)
+    /** A stream, how long its URL is good for, and the visitor it was given to. */
+    private class Cached(val stream: ResolvedStream, val expiresAt: Long, val visitor: Any?)
 
     private companion object {
         const val SCHEME = "hihu-yt"
@@ -687,12 +697,15 @@ class YouTubeMusic(
     /** Forgets the stream URLs kept for [uri], so the next open resolves it afresh. */
     override fun invalidate(uri: String) {
         val prefix = LiveStreams.plain(uri).removePrefix("$SCHEME://") + "@"
-        resolved.keys.removeIf { it.startsWith(prefix) }
+        resolved.entries.removeIf { (key, cached) ->
+            key.startsWith(prefix).also { if (it) http.forgetVisitor(cached.visitor) }
+        }
     }
 
     /** YouTube ties a stream URL to the IP address that asked for it, so a new network needs new ones. */
     override fun invalidateAll() {
         resolved.clear()
+        http.forgetVisitor(http.visitor)
     }
 
     /** The headers a stream URL expects, which depend on the YouTube client it was issued to. */
