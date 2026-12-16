@@ -220,6 +220,8 @@
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="radio_from">Radio from %1$s</string>
+    <string name="title_whole">Show the whole title</string>
+    <string name="title_less">Shorten the title</string>
     <string name="lyrics">Lyrics</string>
     <string name="lyrics_missing">No lyrics found for this song.</string>
     <string name="lyrics_failed">Couldn\'t load the lyrics.</string>

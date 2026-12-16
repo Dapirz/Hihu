@@ -205,6 +205,8 @@
     <string name="move_up">Pindah ke atas</string>
     <string name="move_down">Pindah ke bawah</string>
     <string name="radio_from">Radio dari %1$s</string>
+    <string name="title_whole">Tampilkan judul lengkap</string>
+    <string name="title_less">Persingkat judul</string>
     <string name="lyrics">Lirik</string>
     <string name="lyrics_missing">Lirik lagu ini belum ketemu.</string>
     <string name="lyrics_failed">Gagal memuat lirik.</string>

@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -19,6 +21,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -266,16 +269,7 @@ fun PlayerScreen(
             modifier = Modifier.fillMaxWidth().padding(top = if (m.compact) m.gapSm else m.gapLg),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    now.title,
-                    style = when (m.compact) {
-                        true -> MaterialTheme.typography.titleMedium
-                        false -> MaterialTheme.typography.headlineSmall
-                    },
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                SongTitle(now.title)
                 ArtistName(now, colors)
             }
             FavoriteButton(now, colors)
@@ -422,6 +416,54 @@ private fun JumpButton(icon: Int, label: Int, colors: CoverColors, onClick: () -
     val m = HihuTheme.metrics
     IconButton(onClick = onClick) {
         Icon(painterResource(icon), stringResource(label), tint = colors.contentMuted, modifier = Modifier.size(m.iconMd))
+    }
+}
+
+/**
+ * The title of the song playing. A long one gets smaller letters, and a third line, in the same
+ * room; one cut off even then shows whole when tapped, and short again when tapped once more.
+ */
+@Composable
+private fun SongTitle(title: String) {
+    val m = HihuTheme.metrics
+    val style = when (m.compact) {
+        true -> MaterialTheme.typography.titleMedium
+        false -> MaterialTheme.typography.headlineSmall
+    }.copy(fontWeight = FontWeight.Bold, lineHeight = TITLE_LINE)
+    var whole by remember(title) { mutableStateOf(false) }
+    var cut by remember(title) { mutableStateOf(false) }
+    val label = stringResource(if (whole) R.string.title_less else R.string.title_whole)
+    val tap = when (whole || cut) {
+        true -> Modifier.clip(RoundedCornerShape(m.radiusSm)).clickable(onClickLabel = label) { whole = !whole }
+        false -> Modifier
+    }
+    when {
+        whole -> Text(title, tap, style = if (m.compact) style else style.copy(fontSize = style.fontSize * TITLE_SHRINK))
+        // Too little room there for a third line, and the letters are small already.
+        m.compact -> Text(
+            title,
+            tap,
+            style = style,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { cut = it.hasVisualOverflow || it.isLineEllipsized(it.lineCount - 1) },
+        )
+        else -> {
+            // The room of two lines at full size, which three of the smallest mostly fit in as well;
+            // with large text set on the phone small letters grow more than big ones, and need more. A pixel a line is for rounding.
+            val room = with(LocalDensity.current) {
+                maxOf(style.fontSize.toDp() * 2, (style.fontSize * TITLE_SHRINK).toDp() * 3) * TITLE_LINE.value + 3.toDp()
+            }
+            Text(
+                title,
+                tap.heightIn(max = room),
+                style = style,
+                autoSize = TextAutoSize.StepBased(style.fontSize * TITLE_SHRINK, style.fontSize, TITLE_STEP),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { cut = it.hasVisualOverflow || it.isLineEllipsized(it.lineCount - 1) },
+            )
+        }
     }
 }
 
@@ -829,3 +871,12 @@ private const val TOP_BUTTON_ALPHA = 0.45f
 
 /** How strongly a round tonal button shows the cover's text colour behind its icon. */
 private const val ROUND_BUTTON_ALPHA = 0.16f
+
+/** How small a long title's letters get, as a share of their full size. Under two thirds, three lines fit in the room of two. */
+private const val TITLE_SHRINK = 0.65f
+
+/** How tall a line of the title is, as a share of its letters, so lines close up as these shrink. */
+private val TITLE_LINE = 1.33.em
+
+/** How finely the size of a long title is fitted. */
+private val TITLE_STEP = 0.5.sp
