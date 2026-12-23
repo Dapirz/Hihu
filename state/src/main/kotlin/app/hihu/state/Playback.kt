@@ -52,6 +52,8 @@ data class NowPlaying(
     val format: StreamFormat? = null,
     /** How fast the song plays, 1 at its recorded speed. */
     val speed: Float = 1f,
+    /** What keeps the song from loading, if anything. */
+    val trouble: Trouble = Trouble.None,
 ) {
     /**
      * Whether what plays is a long track, like a recitation or a mix: it carries on where it was
@@ -70,6 +72,20 @@ data class NowPlaying(
 
 /** Tracks at least this long carry on where they were left, and get the jump buttons. */
 private const val LONG_TRACK_MS = 20 * 60_000L
+
+/**
+ * What keeps songs from loading: nothing, a try that failed and is made again, no network to try
+ * on, or tries given up with the player paused.
+ */
+enum class Trouble { None, Retrying, Waiting, Stopped }
+
+/** In the session extras: the name of the [Trouble] the service is in. */
+const val EXTRA_TROUBLE = "hihu.trouble"
+
+private fun troubleOf(extras: Bundle): Trouble {
+    val name = extras.getString(EXTRA_TROUBLE)
+    return Trouble.entries.firstOrNull { it.name == name } ?: Trouble.None
+}
 
 /** The coding of what plays, as the player reads it: [codec] like "Opus", and [kbps] when known. */
 data class StreamFormat(val codec: String, val kbps: Int?)
@@ -243,6 +259,10 @@ class Playback(
     }
 
     private val connection = object : MediaController.Listener {
+        override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+            if (controller === this@Playback.controller) sync()
+        }
+
         override fun onDisconnected(controller: MediaController) {
             if (controller !== this@Playback.controller) return
             forget()
@@ -364,13 +384,18 @@ class Playback(
     private fun keepsPlaying(player: Player) = player.playWhenReady && player.playbackState != Player.STATE_ENDED
 
     /**
-     * Whether [player] is playing or loading to play, so its button offers a pause; the same
-     * rule as Media3's notification. Stopped by an error, held back by a call, or at the end, it offers play.
+     * Whether [player] is playing or loading to play, so its button offers a pause: the rule of
+     * Media3's notification, and while a failed song is still being tried, so a tap stops that.
+     * Stopped by an error, held back by a call, or at the end, it offers play.
      */
-    private fun showsPause(player: Player) = player.playWhenReady &&
-        player.playbackState != Player.STATE_IDLE &&
-        player.playbackState != Player.STATE_ENDED &&
-        player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+    private fun showsPause(player: MediaController): Boolean {
+        if (!player.playWhenReady || player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) return false
+        return when (player.playbackState) {
+            Player.STATE_ENDED -> false
+            Player.STATE_IDLE -> troubleOf(player.sessionExtras).let { it == Trouble.Retrying || it == Trouble.Waiting }
+            else -> true
+        }
+    }
 
     /** Replaces the queue with [songs] and starts playing at [start], turning shuffle on or off if [shuffle] says. */
     fun play(songs: List<Song>, start: Int, shuffle: Boolean? = null) {
@@ -803,6 +828,7 @@ class Playback(
             live = live,
             format = formatOf(c),
             speed = c.playbackParameters.speed,
+            trouble = troubleOf(c.sessionExtras),
         )
         // A video about to give way to its album version is not one the listener heard.
         if (c.isPlaying && song != null && song.id != lastStarted && song.id != startingId) {

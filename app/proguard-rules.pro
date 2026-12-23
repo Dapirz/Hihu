@@ -19,3 +19,6 @@
 # this build's mapping file; the source file names themselves are dropped.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# The names of exceptions stay, so the record of songs that would not load says what went wrong.
+-keepnames class * extends java.lang.Throwable

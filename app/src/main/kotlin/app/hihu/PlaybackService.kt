@@ -8,9 +8,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import android.database.ContentObserver
 import android.provider.Settings
 import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -27,10 +24,6 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
-import app.hihu.music.LiveStreamEndedException
-import app.hihu.music.LiveStreamException
-import app.hihu.music.LiveStreams
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
@@ -42,7 +35,6 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.common.PlaybackParameters
 import android.os.Bundle
-import app.hihu.state.EXTRA_LIVE
 import app.hihu.state.toSong
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -135,6 +127,14 @@ class PlaybackService : MediaSessionService() {
             if (player === active) inner.onPlayerError(error)
         }
 
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (player === active) inner.onPlaybackStateChanged(playbackState)
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (player === active) inner.onIsPlayingChanged(isPlaying)
+        }
+
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             if (player === active) inner.onAudioSessionIdChanged(audioSessionId)
         }
@@ -170,8 +170,8 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         }
-        following += retrying
         val app = application as HihuApplication
+        retrying = Retrying(this, { session }, app.troubleLog).also { following += it }
         following += object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
@@ -246,10 +246,9 @@ class PlaybackService : MediaSessionService() {
         crossfading = app.scope.launch { crossfade.run() }
         // The heart shows filled for a song in Favorites, and follows it changing anywhere.
         hearts = app.scope.launch { app.state.favorites.ids.collect { showHeart() } }
-        connectivity.registerDefaultNetworkCallback(network)
         session = MediaSession.Builder(this, Softened(player))
             .setSessionActivity(open)
-            .setCallback(Callback(application as HihuApplication))
+            .setCallback(Callback(application as HihuApplication, onNewQueue = retrying::newQueue))
             .build()
         audio.registerAudioDeviceCallback(headphones, null)
         contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volume)
@@ -257,6 +256,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     private var skipping: Job? = null
+
+    /** Tries a song that will not load again, and says so to controllers. */
+    private lateinit var retrying: Retrying
 
     /** What a crossfade needs of the service: the player playing, the other one, and handing over. */
     private val decks = object : Crossfade.Players {
@@ -520,162 +522,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private val audio by lazy { getSystemService(AudioManager::class.java) }
-    private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     private val main = Handler(Looper.getMainLooper())
-
-    /** How many times the song [retriedId] has been tried again since it last failed for good. */
-    private var retries = 0
-    private var retriedId: String? = null
-
-    /** The song whose failed stream waits for the phone to be online again, or null. */
-    private var waitingFor: String? = null
-
-    /**
-     * Tries a stream again when it fails on the network: a few times with a growing wait, or once
-     * the phone is online again if it is offline. A song that keeps failing gives way to the next,
-     * so the music does not stop over one bad song.
-     */
-    private val retrying = object : Player.Listener {
-        // Another song, picked or come next: what waited to be tried again is moot, and a song that
-        // failed before gets its full share of tries when it comes round again.
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            if (mediaItem?.mediaId == retriedId) return
-            waitingFor = null
-            retriedId = null
-            retries = 0
-        }
-
-        override fun onPlayerError(error: PlaybackException) {
-            val player = session?.player ?: return
-            if (openAsLive(player, error)) return
-            // Paused long enough on a broadcast, what was kept of it is gone: join it where it is now.
-            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-                Log.i(TAG, "playback: fell behind the live broadcast, joining it again")
-                player.seekToDefaultPosition()
-                player.prepare()
-                return
-            }
-            if (liveEnded(player, error)) return
-            // A file gone from the phone will not come back by trying again: the next song plays.
-            if (error.errorCode in MISSING_ERRORS) {
-                Log.w(TAG, "playback: a file cannot be opened (${error.errorCodeName}), playing the next")
-                giveUp(player)
-                return
-            }
-            if (error.errorCode !in NETWORK_ERRORS) return
-            val id = player.currentMediaItem?.mediaId
-            if (!online()) {
-                Log.w(TAG, "playback: offline, waiting for the network to try again")
-                waitingFor = id
-                return
-            }
-            if (id != retriedId) {
-                retriedId = id
-                retries = 0
-            }
-            if (retries >= MAX_RETRIES) {
-                Log.w(TAG, "playback: a song kept failing (${error.errorCodeName}), playing the next")
-                retries = 0
-                giveUp(player)
-                return
-            }
-            val wait = FIRST_RETRY_MS shl retries
-            retries++
-            Log.w(TAG, "playback: stream failed (${error.errorCodeName}), trying again in $wait ms")
-            main.postDelayed({ retry(player, id) }, wait)
-        }
-    }
-
-    /**
-     * Leaves a song that will not play: the next one plays, or, at the end of the queue, the
-     * player pauses, so the notification can be dismissed and closing Hihu stops the service.
-     */
-    private fun giveUp(player: Player) {
-        when (player.hasNextMediaItem()) {
-            true -> {
-                player.seekToNextMediaItem()
-                player.prepare()
-            }
-            false -> player.pause()
-        }
-    }
-
-    private val network = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = retryWaiting()
-
-        // The same network can reach the internet only later: a Wi-Fi sign-in page passed, or a
-        // router back online. That comes as a change, with no new network.
-        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-            if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) retryWaiting()
-        }
-    }
-
-    /** Opens the song that waited for the network again, once. */
-    private fun retryWaiting() {
-        main.post {
-            if (!online()) return@post
-            val id = waitingFor ?: return@post
-            waitingFor = null
-            session?.player?.let { retry(it, id) }
-        }
-    }
-
-    /**
-     * Opens the playing song again as a live broadcast when [error] says it is one, which only
-     * the resolver can tell; whether it did. The queue keeps the song's own URI.
-     */
-    private fun openAsLive(player: Player, error: PlaybackException): Boolean {
-        if (generateSequence<Throwable>(error) { it.cause }.none { it is LiveStreamException }) return false
-        val item = player.currentMediaItem ?: return false
-        val uri = item.localConfiguration?.uri?.toString() ?: return false
-        if (LiveStreams.isLive(uri)) return false
-        Log.i(TAG, "playback: the song is a live broadcast, opening it as one")
-        // Marked in its metadata too, so the queue shows it as live, not only the player.
-        val extras = Bundle(item.mediaMetadata.extras ?: Bundle.EMPTY).apply { putBoolean(EXTRA_LIVE, true) }
-        val live = item.buildUpon()
-            .setUri(LiveStreams.uriOf(uri))
-            .setMimeType(MimeTypes.APPLICATION_M3U8)
-            .setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build())
-            .build()
-        player.replaceMediaItem(player.currentMediaItemIndex, live)
-        player.prepare()
-        return true
-    }
-
-    /**
-     * Opens a broadcast that has ended as the recording it leaves, under the song's own URI, when
-     * [error] says so; whether it did. Asked again as live, it would only fail the same way.
-     */
-    private fun liveEnded(player: Player, error: PlaybackException): Boolean {
-        if (generateSequence<Throwable>(error) { it.cause }.none { it is LiveStreamEndedException }) return false
-        val item = player.currentMediaItem ?: return false
-        val uri = item.localConfiguration?.uri?.toString() ?: return false
-        Log.i(TAG, "playback: the live broadcast has ended, playing its recording")
-        val extras = Bundle(item.mediaMetadata.extras ?: Bundle.EMPTY).apply { putBoolean(EXTRA_LIVE, false) }
-        val plain = item.buildUpon()
-            .setUri(LiveStreams.plain(uri))
-            .setMimeType(null)
-            .setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build())
-            .build()
-        player.replaceMediaItem(player.currentMediaItemIndex, plain)
-        player.prepare()
-        return true
-    }
-
-    /** Opens the failed song [id] again where it stopped, if it is still the one playing and still failed. */
-    private fun retry(player: Player, id: String?) {
-        if (player.playerError == null || player.currentMediaItem?.mediaId != id) return
-        player.prepare()
-    }
-
-    /**
-     * Whether the network in use reaches the internet, as Android has checked: a Wi-Fi with no
-     * internet behind it, or one that wants a sign-in, is joined but not online.
-     */
-    private fun online(): Boolean {
-        val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-    }
 
     /** When the song was paused by the headphones coming out; null after any other pause or play. */
     private var unpluggedAt: Long? = null
@@ -786,6 +633,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        retrying.release()
         skipping?.cancel()
         sleeping?.cancel()
         fading?.cancel()
@@ -796,7 +644,6 @@ class PlaybackService : MediaSessionService() {
         equalizer = null
         tuning?.cancel()
         hearts?.cancel()
-        runCatching { connectivity.unregisterNetworkCallback(network) }
         // Nothing here may stop the player below from being released.
         runCatching { audio.unregisterAudioDeviceCallback(headphones) }
         runCatching { contentResolver.unregisterContentObserver(volume) }
@@ -816,7 +663,23 @@ class PlaybackService : MediaSessionService() {
      * from a MediaItem, so state.Playback carries it in requestMetadata instead. It also hands
      * back the saved queue when playing is resumed after Hihu was closed.
      */
-    private class Callback(private val app: HihuApplication) : MediaSession.Callback {
+    private class Callback(
+        private val app: HihuApplication,
+        /** Told when a controller puts another queue in the player. */
+        private val onNewQueue: () -> Unit,
+    ) : MediaSession.Callback {
+        @OptIn(UnstableApi::class)
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            onNewQueue()
+            return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
+        }
+
         /**
          * Every controller may tap the heart: the notification, the phone's media controls, a watch.
          * Only trusted ones, like the system's, may also change the queue, speed and modes; another
@@ -900,24 +763,8 @@ class PlaybackService : MediaSessionService() {
         const val PAUSE_FADE_MS = 300f
         const val PAUSE_STEP_MS = 15L
         const val SEMITONES_PER_OCTAVE = 12.0
-        const val MAX_RETRIES = 3
-        const val FIRST_RETRY_MS = 2_000L
         /** How long after unplugging, plugging back in still carries the song on. */
         const val RESUME_WINDOW_MS = 30 * 60 * 1000L
-
-        /** Failures of a file that is not there any more, which trying again will not mend. */
-        val MISSING_ERRORS = setOf(
-            PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
-            PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
-        )
-
-        /** Failures the network may get over: a dropped or slow connection, or a refused URL. */
-        val NETWORK_ERRORS = setOf(
-            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
-        )
 
         /** The outputs that count as headphones: Bluetooth, wired, and USB headsets or dongles. */
         val HEADPHONES = setOf(

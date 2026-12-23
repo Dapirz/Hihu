@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +43,7 @@ import app.hihu.views.shared.Artwork
 import app.hihu.views.shared.nowPlayingCover
 import app.hihu.views.shared.rememberCoverColors
 import app.hihu.views.shared.swipeToSkip
+import app.hihu.views.shared.troubleMessage
 
 /**
  * The floating pill above the bottom edge while something is loaded, tinted by the cover, with a
@@ -108,12 +111,28 @@ fun MiniPlayer(
                             },
                         )
                     }
+                    // With the song not loading, what goes on stands where the artist does. Too long
+                    // for the bar, it runs across it like a title, and a screen reader says it.
+                    val trouble = troubleMessage(now.trouble)
                     Text(
-                        now.artist ?: stringResource(R.string.unknown_artist),
+                        trouble ?: now.artist ?: stringResource(R.string.unknown_artist),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.contentMuted,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        overflow = when (trouble) {
+                            null -> TextOverflow.Ellipsis
+                            else -> TextOverflow.Clip
+                        },
+                        modifier = when (trouble) {
+                            null -> Modifier
+                            else -> Modifier
+                                .semantics { liveRegion = LiveRegionMode.Polite }
+                                .basicMarquee(
+                                    iterations = MESSAGE_PASSES,
+                                    initialDelayMillis = MARQUEE_DELAY_MS,
+                                    repeatDelayMillis = MARQUEE_DELAY_MS,
+                                )
+                        },
                     )
                 }
                 IconButton(onClick = onPrevious, enabled = now.hasPrevious, colors = buttons) {
@@ -165,3 +184,6 @@ private const val MARQUEE_DELAY_MS = 3_000
 
 /** How many times a long title runs across the bar for each song. */
 private const val MARQUEE_PASSES = 2
+
+/** How many times a message about a song not loading runs across the bar. */
+private const val MESSAGE_PASSES = 3

@@ -21,6 +21,7 @@ import android.net.NetworkRequest
 import app.hihu.state.LikedDownloads
 import app.hihu.music.spotify.SpotifyPlaylists
 import app.hihu.state.BugReport
+import app.hihu.state.TroubleLog
 import app.hihu.state.RecentSources
 import android.telephony.TelephonyManager
 import android.util.Log
@@ -83,6 +84,10 @@ class HihuApplication : Application() {
     lateinit var normalizer: Normalizer
         private set
 
+    /** What went wrong while songs loaded, kept for a bug report. One per process. */
+    lateinit var troubleLog: TroubleLog
+        private set
+
     /** Downloads, and the data source the player reads through. One per process. */
     lateinit var offline: Offline
         private set
@@ -100,6 +105,7 @@ class HihuApplication : Application() {
             downloadQuality = { preferences.qualityDownload.value },
         )
         val store = Store(this)
+        troubleLog = TroubleLog(File(filesDir, TROUBLE_FILE), scope)
         val history = History(store, scope)
         // Signed in, a heart is also a like on the account, sent by AccountLikes once it exists.
         lateinit var likes: AccountLikes
@@ -205,7 +211,7 @@ class HihuApplication : Application() {
             downloads = downloads,
             hidden = hidden,
             listening = Listening(store, playback, scope),
-            bugReport = BugReport(versionName(), scope),
+            bugReport = BugReport(versionName(), troubleLog, scope),
             loudness = normalizer::loudnessOf,
             links = youtube,
             preferences = preferences,
@@ -302,6 +308,7 @@ class HihuApplication : Application() {
 
     private companion object {
         const val TAG = "Hihu"
+        const val TROUBLE_FILE = "trouble.log"
 
         /** What ICU answers for a time zone that belongs to no country, like UTC. */
         const val NO_REGION = "001"

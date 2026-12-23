@@ -429,4 +429,7 @@
     <string name="section_top">Your top 50</string>
     <string name="cached_empty">Songs you play are kept here as they stream, up to 200 MB, so they play without internet.</string>
     <string name="top_empty">The songs you listen to most in the last 90 days show up here.</string>
+    <string name="trouble_retrying">Couldn\'t load the song. Trying again…</string>
+    <string name="trouble_waiting">No internet. Waiting to go on…</string>
+    <string name="trouble_stopped">Songs won\'t load right now. Tap play to try again.</string>
 </resources>

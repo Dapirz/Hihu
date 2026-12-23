@@ -70,7 +70,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.animation.Crossfade
@@ -121,6 +123,7 @@ import app.hihu.views.shared.fadeToBottom
 import app.hihu.views.shared.nowPlayingCover
 import app.hihu.views.shared.formatDuration
 import app.hihu.views.shared.rememberCoverColors
+import app.hihu.views.shared.troubleMessage
 
 /**
  * The full-screen now-playing view. The background runs from near-black into the cover's
@@ -779,11 +782,22 @@ private fun QueueButton(onQueue: () -> Unit) {
 
 /**
  * The artists of what plays; a tap opens the artist's page, or with several artists, a menu of
- * them to pick from.
+ * them to pick from. While the song will not load, what goes on stands here instead.
  */
 @Composable
 private fun ArtistName(now: NowPlaying, colors: CoverColors) {
     val m = HihuTheme.metrics
+    troubleMessage(now.trouble)?.let { message ->
+        Text(
+            message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.contentMuted,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = m.gapXs).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        return
+    }
     val actions = LocalSongActions.current
     val names = now.song?.let(actions.artists::names).orEmpty()
     var picking by remember { mutableStateOf(false) }

@@ -409,4 +409,7 @@
     <string name="section_top">Top 50 kamu</string>
     <string name="cached_empty">Lagu yang kamu putar disimpan di sini saat streaming, sampai 200 MB, jadi bisa diputar tanpa internet.</string>
     <string name="top_empty">Lagu yang paling sering kamu dengar dalam 90 hari terakhir muncul di sini.</string>
+    <string name="trouble_retrying">Lagunya gagal dimuat. Mencoba lagi…</string>
+    <string name="trouble_waiting">Tidak ada internet. Menunggu tersambung…</string>
+    <string name="trouble_stopped">Lagu sedang tidak bisa dimuat. Ketuk putar untuk mencoba lagi.</string>
 </resources>
