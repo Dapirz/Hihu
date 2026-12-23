@@ -363,6 +363,50 @@ class Preferences(context: Context) {
     var dismissedVersion: String?
         get() = prefs.getString(KEY_DISMISSED_VERSION, null)
         set(value) = prefs.edit().putString(KEY_DISMISSED_VERSION, value).apply()
+
+    /**
+     * The settings a backup carries, by key: all but what belongs to this phone or this moment, as
+     * the playlists kept downloaded (told apart by ids the backup handles itself), the downloads
+     * waiting, the equalizer of each output (its key can hold a device's address) and the update check.
+     */
+    internal fun exported(): Map<String, Any> = prefs.all.mapNotNull { (key, value) ->
+        when (value == null || !travels(key)) {
+            true -> null
+            false -> key to value
+        }
+    }.toMap()
+
+    /**
+     * Writes [values], read from a backup, over the settings, and waits until they are on disk.
+     * A key that does not travel, or whose value has another type than the one here, is left out.
+     * The flows above keep their old values: Hihu has to start again after this.
+     */
+    internal fun restore(values: Map<String, Any>, kept: Set<Long>): Boolean {
+        val now = prefs.all
+        val edit = prefs.edit()
+        for ((key, value) in values) {
+            if (!travels(key)) continue
+            if (value::class != (now[key]?.let { it::class } ?: TYPES[key] ?: value::class)) continue
+            when (value) {
+                is Boolean -> edit.putBoolean(key, value)
+                is Int -> edit.putInt(key, sane(key, value))
+                is Float -> if (value in SPEEDS) edit.putFloat(key, value)
+                is String -> edit.putString(key, value)
+            }
+        }
+        edit.putStringSet(KEY_KEPT_PLAYLISTS, (_keptPlaylists.value + kept).mapTo(HashSet(), Long::toString))
+        return edit.commit()
+    }
+
+    /** [value] for the setting [key], held to what Hihu offers, as a backup file can be edited by hand. */
+    private fun sane(key: String, value: Int): Int = when (key) {
+        KEY_SEMITONES -> value.coerceIn(-SEMITONES_MAX, SEMITONES_MAX)
+        KEY_CROSSFADE -> CROSSFADE_CHOICES.minBy { kotlin.math.abs(it.toLong() - value) }
+        else -> value
+    }
+
+    private fun travels(key: String) = key in TYPES || SortedList.entries.any { sortKey(it) == key }
+
     /** Hearted songs waiting for Wi-Fi to be downloaded. */
     fun pendingDownloads(): Set<String> = prefs.getStringSet(KEY_PENDING_DOWNLOADS, null).orEmpty().toSet()
 
@@ -398,7 +442,7 @@ class Preferences(context: Context) {
         prefs.edit().putString(sortKey(list), value.name).apply()
     }
 
-    private fun sortKey(list: SortedList) = "sort_" + list.name.lowercase()
+    private fun sortKey(list: SortedList) = SORT_PREFIX + list.name.lowercase()
 
     /** Files on the phone have no date added here, so they start by title; the rest newest first. */
     private fun defaultSort(list: SortedList) = when (list) {
@@ -412,6 +456,7 @@ class Preferences(context: Context) {
 
     private companion object {
         const val FILE = "settings"
+        const val SORT_PREFIX = "sort_"
         const val KEY_CHECK_UPDATES = "check_updates"
         const val KEY_UPDATES_CHECKED_AT = "updates_checked_at"
         const val KEY_NEWEST_VERSION = "newest_version"
@@ -449,11 +494,27 @@ class Preferences(context: Context) {
         const val KEY_EQ_LEVELS = "equalizer_levels"
         const val KEY_EQ_PROFILE = "equalizer_for_"
         const val NORMAL_SPEED = 1f
+        const val SEMITONES_MAX = 12
+        val SPEEDS = 0.25f..4f
         const val KEY_LYRICS_LATIN = "lyrics_latin"
         const val KEY_LYRICS_AWAKE = "lyrics_awake"
         const val KEY_LYRICS_WORDS = "lyrics_words"
         const val KEY_PAUSE_ON_MUTE = "pause_on_mute"
         const val KEY_STOP_ON_CLOSE = "stop_on_close"
+
+        /** The settings that go into a backup, with the type each is kept as. A new setting is added here too. */
+        val TYPES = buildMap {
+            listOf(
+                KEY_NORMALIZE, KEY_AUTOPLAY, KEY_ALBUM_VERSIONS, KEY_COVER_COLORS, KEY_BLACK, KEY_DOWNLOAD_LIKES,
+                KEY_DOWNLOAD_LIKES_MOBILE, KEY_DOWNLOAD_COVERS, KEY_DOWNLOAD_LYRICS, KEY_RESUME_ON_CONNECT,
+                KEY_SKIP_SILENCE, KEY_JUMP_BUTTONS, KEY_SLEEP_BUTTON, KEY_EQUALIZER_BUTTON, KEY_LATIN_BUTTON,
+                KEY_TIMING_BUTTONS, KEY_KEEP_STREAMED, KEY_LYRICS_LATIN, KEY_LYRICS_AWAKE, KEY_LYRICS_WORDS,
+                KEY_PAUSE_ON_MUTE, KEY_STOP_ON_CLOSE, KEY_CHECK_UPDATES,
+            ).forEach { put(it, Boolean::class) }
+            listOf(KEY_APPEARANCE, KEY_PALETTE, KEY_QUALITY, KEY_QUALITY_MOBILE, KEY_QUALITY_DOWNLOAD).forEach { put(it, String::class) }
+            listOf(KEY_LYRICS_SIZE, KEY_CROSSFADE, KEY_SEMITONES).forEach { put(it, Int::class) }
+            put(KEY_SPEED, Float::class)
+        }
     }
 }
 

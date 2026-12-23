@@ -92,7 +92,7 @@ import app.hihu.views.shared.colors
 import app.hihu.views.shared.label
 
 /**
- * Theme, colours, audio quality, playback, hidden songs and downloads. Changes are saved straight
+ * Theme, colours, audio quality, playback, hidden songs, downloads and backups. Changes are saved straight
  * away.
  */
 @Composable
@@ -102,6 +102,7 @@ fun SettingsScreen(
     hidden: HiddenSongs,
     bugReport: BugReport,
     updates: Updates,
+    backup: BackupPickers,
     account: Account,
     soundEffects: SoundEffects,
     onSignIn: () -> Unit,
@@ -391,6 +392,7 @@ fun SettingsScreen(
                     onSelect = preferences::setQualityDownload,
                 )
             }
+            SettingsCard(R.string.backup_title) { BackupSection(backup) }
             SettingsCard(R.string.settings_about) {
                 UpdateSection(updates, preferences)
                 CardDivider()

@@ -410,6 +410,45 @@
     <string name="cached_empty">Lagu yang kamu putar disimpan di sini saat streaming, sampai 200 MB, jadi bisa diputar tanpa internet.</string>
     <string name="top_empty">Lagu yang paling sering kamu dengar dalam 90 hari terakhir muncul di sini.</string>
 
+    <string name="backup_title">Cadangan</string>
+    <string name="backup_about">File cadangan berisi playlist, favorit, riwayat, statistik dengerin, lagu dan artis yang disembunyikan, timing lirik, pencarian, dan pengaturan. Download dan akun YouTube Music tidak ikut.</string>
+    <string name="backup_save">Cadangkan</string>
+    <string name="backup_restore">Pulihkan</string>
+    <string name="backup_saving">Mencadangkan…</string>
+    <string name="backup_reading">Membaca file…</string>
+    <string name="backup_restoring">Memulihkan…</string>
+    <string name="backup_saved_title">Cadangan tersimpan</string>
+    <string name="backup_ready_title">Pulihkan cadangan ini?</string>
+    <string name="backup_made_at">Dibuat %1$s</string>
+    <string name="backup_ready_note">Yang sekarang ada di Hihu tetap ada. Pengaturan diganti dengan yang di file. Setelah itu Hihu mulai ulang dan musik berhenti.</string>
+    <string name="backup_permission_note">Untuk mengembalikan lagu yang berupa file di HP, Hihu akan minta izin membaca musik.</string>
+    <string name="backup_restored_title">Sudah dipulihkan</string>
+    <string name="backup_restored_note">Hihu perlu mulai ulang biar semuanya muncul.</string>
+    <string name="backup_settings_lost">Pengaturannya gagal disimpan. Yang lain sudah kembali.</string>
+    <string name="backup_restart">Mulai ulang Hihu</string>
+    <string name="backup_failed_title">Gagal</string>
+    <string name="backup_cannot_write">Cadangan tidak bisa disimpan di situ. Coba tempat lain.</string>
+    <string name="backup_cannot_read">File tidak bisa dibuka atau dibaca. Kalau filenya di cloud, periksa koneksi lalu coba lagi.</string>
+    <string name="backup_not_backup">Ini bukan cadangan Hihu, atau filenya rusak.</string>
+    <string name="backup_newer">Cadangan ini dibuat Hihu yang lebih baru. Perbarui Hihu dulu, baru pulihkan.</string>
+    <string name="backup_too_large">File ini terlalu besar untuk jadi cadangan Hihu.</string>
+    <string name="backup_cannot_restore">Cadangan gagal dipulihkan. Tidak ada yang berubah.</string>
+    <string name="backup_no_picker">HP ini tidak punya aplikasi buat memilih file.</string>
+    <plurals name="backup_songs">
+        <item quantity="other">%d lagu</item>
+    </plurals>
+    <plurals name="backup_favorites">
+        <item quantity="other">%d favorit</item>
+    </plurals>
+    <plurals name="backup_playlists">
+        <item quantity="other">%d playlist</item>
+    </plurals>
+    <plurals name="backup_local_songs">
+        <item quantity="other">%d di antaranya file di HP.</item>
+    </plurals>
+    <plurals name="backup_left_out">
+        <item quantity="other">%d file tidak ketemu di HP ini dan dilewati.</item>
+    </plurals>
 
     <string name="update_title">Hihu %1$s sudah rilis</string>
     <string name="update_detail">Versi baru mungkin memperbaiki lagu yang berhenti sendiri.</string>

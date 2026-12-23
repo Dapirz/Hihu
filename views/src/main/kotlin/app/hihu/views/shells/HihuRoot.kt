@@ -134,9 +134,12 @@ import androidx.compose.foundation.layout.height
 import app.hihu.state.HiddenSongs
 import app.hihu.state.Listening
 import app.hihu.views.chrome.SongInfoSheet
+import app.hihu.state.Backup
 import app.hihu.state.BugReport
 import app.hihu.state.LinkOpener
 import app.hihu.views.chrome.OpenedLink
+import app.hihu.views.screens.BackupHost
+import app.hihu.views.screens.BackupPickers
 import app.hihu.state.Updates
 import app.hihu.state.RecentSources
 import app.hihu.music.PlaylistLinks
@@ -172,6 +175,8 @@ class AppState(
     val listening: Listening,
     /** The log to attach to a bug report. */
     val bugReport: BugReport,
+    /** What Hihu keeps, saved to a file and brought back. */
+    val backup: Backup,
     /** Whether a newer Hihu is out on GitHub. */
     val updates: Updates,
     /** How many decibels a song is louder than usual, as kept on the device, or null when not known. */
@@ -276,12 +281,15 @@ fun HihuRoot(app: AppState) {
         CompositionLocalProvider(LocalDensity provides shown) {
             HihuTheme(dark = dark, colors = palette.colors, black = black, compact = compact, cover = cover) {
                 CompositionLocalProvider(LocalSongActions provides actions, LocalSongBadges provides badges) {
-                    Screens(
-                        app,
-                        onNewPlaylist = { naming = emptyList() },
-                        onImportPlaylist = { importing = "" },
-                        onSaveQueue = { naming = it },
-                    )
+                    BackupHost(app.backup) { pickers ->
+                        Screens(
+                            app,
+                            pickers,
+                            onNewPlaylist = { naming = emptyList() },
+                            onImportPlaylist = { importing = "" },
+                            onSaveQueue = { naming = it },
+                        )
+                    }
                     Dialogs(app, picking, naming, onPicking = { picking = it }, onNaming = { naming = it })
                     hiding?.let { songs ->
                         ConfirmDialog(
@@ -335,7 +343,7 @@ fun HihuRoot(app: AppState) {
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: () -> Unit, onSaveQueue: (List<Song>) -> Unit) {
+private fun Screens(app: AppState, backup: BackupPickers, onNewPlaylist: () -> Unit, onImportPlaylist: () -> Unit, onSaveQueue: (List<Song>) -> Unit) {
     val m = HihuTheme.metrics
     val navigator = app.navigator
     val stack by navigator.stack.collectAsStateWithLifecycle()
@@ -408,6 +416,7 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                         app.hidden,
                         app.bugReport,
                         app.updates,
+                        backup,
                         app.account,
                         app.soundEffects,
                         onSignIn = { navigator.push(Destination.SignIn) },

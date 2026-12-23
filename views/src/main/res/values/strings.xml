@@ -430,6 +430,50 @@
     <string name="cached_empty">Songs you play are kept here as they stream, up to 200 MB, so they play without internet.</string>
     <string name="top_empty">The songs you listen to most in the last 90 days show up here.</string>
 
+    <string name="backup_title">Backup</string>
+    <string name="backup_about">The backup file holds your playlists, favorites, history, listening statistics, hidden songs and artists, lyrics timing, searches and settings. Downloads and your YouTube Music sign-in are not in it.</string>
+    <string name="backup_save">Back up</string>
+    <string name="backup_restore">Restore</string>
+    <string name="backup_saving">Backing up…</string>
+    <string name="backup_reading">Reading the file…</string>
+    <string name="backup_restoring">Restoring…</string>
+    <string name="backup_saved_title">Backup saved</string>
+    <string name="backup_ready_title">Restore this backup?</string>
+    <string name="backup_made_at">Made on %1$s</string>
+    <string name="backup_ready_note">What is in Hihu now stays. Settings are replaced by the ones in the file. Then Hihu starts again and the music stops.</string>
+    <string name="backup_permission_note">To bring back the songs that are files on your phone, Hihu will ask to read your music.</string>
+    <string name="backup_restored_title">Restored</string>
+    <string name="backup_restored_note">Hihu has to start again to show it all.</string>
+    <string name="backup_settings_lost">The settings could not be saved. Everything else is back.</string>
+    <string name="backup_restart">Restart Hihu</string>
+    <string name="backup_failed_title">That did not work</string>
+    <string name="backup_cannot_write">The backup could not be saved there. Try another place.</string>
+    <string name="backup_cannot_read">The file could not be opened or read. Check the connection if it is in the cloud, then try again.</string>
+    <string name="backup_not_backup">This is not a Hihu backup, or the file is damaged.</string>
+    <string name="backup_newer">A newer Hihu made this backup. Update Hihu, then restore it.</string>
+    <string name="backup_too_large">This file is too large to be a Hihu backup.</string>
+    <string name="backup_cannot_restore">The backup could not be restored. Nothing was changed.</string>
+    <string name="backup_no_picker">This phone has no app for choosing files.</string>
+    <plurals name="backup_songs">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <plurals name="backup_favorites">
+        <item quantity="one">%d favorite</item>
+        <item quantity="other">%d favorites</item>
+    </plurals>
+    <plurals name="backup_playlists">
+        <item quantity="one">%d playlist</item>
+        <item quantity="other">%d playlists</item>
+    </plurals>
+    <plurals name="backup_local_songs">
+        <item quantity="one">%d of them is a file on a phone.</item>
+        <item quantity="other">%d of them are files on a phone.</item>
+    </plurals>
+    <plurals name="backup_left_out">
+        <item quantity="one">%d file was not found on this phone and was left out.</item>
+        <item quantity="other">%d files were not found on this phone and were left out.</item>
+    </plurals>
 
     <string name="update_title">Hihu %1$s is out</string>
     <string name="update_detail">A new version may fix songs that stop playing.</string>

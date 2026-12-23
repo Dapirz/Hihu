@@ -2,6 +2,7 @@ package app.hihu
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.app.Activity
 import app.hihu.views.shared.trimCovers
@@ -20,6 +21,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import app.hihu.state.LikedDownloads
 import app.hihu.music.spotify.SpotifyPlaylists
+import app.hihu.state.Backup
 import app.hihu.state.BugReport
 import app.hihu.state.TroubleLog
 import app.hihu.state.RecentSources
@@ -64,12 +66,14 @@ import app.hihu.state.AccountStatus
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.system.exitProcess
 
 /**
  * The composition root. This is the only place that names a concrete provider; everything else
@@ -180,11 +184,12 @@ class HihuApplication : Application() {
             preferences.downloadLikesMobile.collect { allowed -> if (allowed) likedDownloads.downloadWaiting() }
         }
         watchVisible()
+        val device = MediaStoreLibrary(this)
         val radio = Radio(youtube, playback, preferences.autoplay, hidden.rule, history, favorites, scope)
         val playlistImport = PlaylistImport(youtube, listOf(SpotifyPlaylists(versionName())), youtube, playlists, scope)
         state = AppState(
             navigator = Navigator(Destination.Home),
-            library = Library(MediaStoreLibrary(this), scope),
+            library = Library(device, scope),
             search = Search(youtube, youtube, scope, SearchHistory(store, scope)),
             artists = artists,
             collections = Collections(youtube, scope),
@@ -217,6 +222,7 @@ class HihuApplication : Application() {
             hidden = hidden,
             listening = Listening(store, playback, scope),
             bugReport = BugReport(versionName(), troubleLog, scope),
+            backup = Backup(this, store, preferences, device, versionName(), scope, restart = ::restart),
             updates = Updates(versionName(), preferences, scope),
             loudness = normalizer::loudnessOf,
             links = youtube,
@@ -238,6 +244,20 @@ class HihuApplication : Application() {
             sweepCovers = { sweepCovers(this, it) },
             scope = scope,
         )
+    }
+
+    /** Starts Hihu again in a new process, so every state holder reads what a restore wrote. */
+    private fun restart() {
+        // Pausing and flushing save the queue and position, which need a moment to reach the disk.
+        state.playback.pause()
+        state.playback.flush()
+        scope.launch {
+            delay(RESTART_AFTER_MS)
+            // Stopped first, so Android does not bring the service back on its own.
+            stopService(Intent(this@HihuApplication, PlaybackService::class.java))
+            startActivity(Intent.makeRestartActivityTask(ComponentName(this@HihuApplication, MainActivity::class.java)))
+            exitProcess(0)
+        }
     }
 
     /**
@@ -318,6 +338,7 @@ class HihuApplication : Application() {
 
     private companion object {
         const val TAG = "Hihu"
+        const val RESTART_AFTER_MS = 500L
         const val TROUBLE_FILE = "trouble.log"
 
         /** What ICU answers for a time zone that belongs to no country, like UTC. */
