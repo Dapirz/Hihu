@@ -38,7 +38,13 @@ import app.hihu.music.Song
 import app.hihu.music.StreamResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
+import org.schabi.newpipe.extractor.exceptions.AccountTerminatedException
+import org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException
+import org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException
+import org.schabi.newpipe.extractor.exceptions.PaidContentException
+import org.schabi.newpipe.extractor.exceptions.PrivateContentException
+import org.schabi.newpipe.extractor.exceptions.YoutubeMusicPremiumContentException
+import java.io.IOException
 import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.ListExtractor.InfoItemsPage
@@ -542,14 +548,35 @@ class YouTubeMusic(
         val key = "$id@$wanted"
         if (!live) resolved[key]?.takeIf { it.expiresAt > now }?.let { return it.stream }
 
-        val info = service.getStreamExtractor("$WATCH_URL$id")
         try {
-            http.streamsOnly { info.fetchPage() }
-        } catch (e: SignInConfirmNotBotException) {
-            // YouTube turns this visitor away, not the song.
-            http.forgetVisitor(http.visitor)
+            return fetchStream(uri, id, wanted, now)
+        } catch (e: Exception) {
+            // YouTube may have turned this visitor away, not the song: the next try is another one.
+            if (blamesVisitor(e)) http.forgetVisitor(http.visitor)
             throw e
         }
+    }
+
+    /**
+     * Whether [e], from opening a song's streams, may be the fault of the anonymous visitor. Not
+     * when it is about the song itself, nor when the connection failed.
+     */
+    private fun blamesVisitor(e: Exception): Boolean = when (e) {
+        is LiveStreamException, is LiveStreamEndedException -> false
+        is AgeRestrictedContentException, is PrivateContentException, is PaidContentException,
+        is YoutubeMusicPremiumContentException, is GeographicRestrictionException, is AccountTerminatedException,
+        -> false
+        // NewPipe wraps some of the connection's errors in its own.
+        else -> generateSequence<Throwable>(e) { it.cause }.none { it is IOException }
+    }
+
+    /** Asks YouTube for the streams of video [id] and keeps the one [resolveIn] wants. */
+    private fun fetchStream(uri: String, id: String, wanted: AudioQuality, now: Long): ResolvedStream {
+        val live = LiveStreams.isLive(uri)
+        val liveKey = "$id@live"
+        val key = "$id@$wanted"
+        val info = service.getStreamExtractor("$WATCH_URL$id")
+        http.streamsOnly { info.fetchPage() }
         val visitor = http.visitor
         if (info.streamType == StreamType.LIVE_STREAM) {
             // Only the Apple client's playlist keeps the sound apart from the picture.
