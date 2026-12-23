@@ -244,6 +244,8 @@ class HihuApplication : Application() {
             sweepCovers = { sweepCovers(this, it) },
             scope = scope,
         )
+        // The home screen widget follows what plays.
+        PlayerWidgetUpdater.start(this)
     }
 
     /** Starts Hihu again in a new process, so every state holder reads what a restore wrote. */

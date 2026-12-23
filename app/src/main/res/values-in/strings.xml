@@ -1,4 +1,11 @@
 <resources>
     <string name="downloads_channel">Download</string>
     <string name="share_open">Buka di Hihu</string>
+    <string name="widget_label">Pemutar</string>
+    <string name="widget_description">Lagu yang sedang diputar, dengan tombol untuk mengaturnya.</string>
+    <string name="widget_nothing">Belum ada lagu yang diputar</string>
+    <string name="widget_play">Putar</string>
+    <string name="widget_pause">Jeda</string>
+    <string name="widget_previous">Sebelumnya</string>
+    <string name="widget_next">Berikutnya</string>
 </resources>

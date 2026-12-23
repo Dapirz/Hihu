@@ -134,6 +134,12 @@ fun forgetCover(context: Context, uri: String) = Covers.forget(context, uri)
 suspend fun sweepCovers(context: Context, keep: Collection<String>) = Covers.sweep(context, keep)
 
 /**
+ * The cover at [uri], read at about [px] pixels through the cover cache, for drawing outside
+ * Compose; null when it has none. It may be a hardware bitmap. Call on the main thread only.
+ */
+suspend fun coverBitmap(context: Context, uri: String, px: Int): Bitmap? = Covers.load(context, uri, px)
+
+/**
  * The process-wide cover cache, bounded by bytes so a long scroll of search results cannot grow
  * it without limit. A miss is remembered too, so files without art are not re-read, but an image
  * URL that could not be fetched is tried again next time, since that is usually the network.

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The circle behind play and pause, smaller than the button so it can still be hit around it. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/widget_ripple">
+    <item
+        android:bottom="@dimen/widget_play_inset"
+        android:left="@dimen/widget_play_inset"
+        android:right="@dimen/widget_play_inset"
+        android:top="@dimen/widget_play_inset">
+        <shape android:shape="oval">
+            <solid android:color="@color/widget_accent" />
+        </shape>
+    </item>
+</ripple>

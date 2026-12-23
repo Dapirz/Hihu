@@ -266,6 +266,8 @@ class Playback(
         override fun onDisconnected(controller: MediaController) {
             if (controller !== this@Playback.controller) return
             forget()
+            // The session is gone, so nothing plays: the widget must not keep offering a pause.
+            _state.value = _state.value.copy(isPlaying = false, showsPause = false, trouble = Trouble.None)
             if (visible) connect()
         }
     }
@@ -317,6 +319,8 @@ class Playback(
             sync()
             if (built.mediaItemCount == 0) restore()
             runWaiting()
+            // Bound only to read or to pass on a tap: let go again, unless the queue is still being put back.
+            if (restoring?.isActive != true) releaseIfIdle()
         }, context.mainExecutor)
     }
 
@@ -350,6 +354,15 @@ class Playback(
         if (visible) return
         val c = controller
         if (c != null && keepsPlaying(c)) return
+        // A tap still waiting on a lookup, like Play from the widget, would go with the controller;
+        // looked at again once the lookup is done.
+        val lookup = starting
+        if (c != null && lookup?.isActive == true) {
+            lookup.invokeOnCompletion { cause -> if (cause == null) context.mainExecutor.execute(::releaseIfIdle) }
+            return
+        }
+        // The last word for whatever reads [state] while unbound, like the widget.
+        sync()
         saveQueueNow()
         savePosition()
         c?.currentMediaItem?.mediaId?.let { rememberResume(it, c.currentPosition) }
@@ -888,9 +901,10 @@ class Playback(
      * into the queue as it was.
      */
     private fun saveQueueNow() {
+        // Without a controller, the one running is the last write, which must not be cancelled.
+        val c = controller ?: return
         if (saving?.isActive != true) return
         saving?.cancel()
-        val c = controller ?: return
         val snapshot = snapshotOf(c)
         saving = scope.launch { writeQueue(snapshot) }
     }

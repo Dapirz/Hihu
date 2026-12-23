@@ -2,4 +2,11 @@
     <string name="app_name" translatable="false">Hihu</string>
     <string name="downloads_channel">Downloads</string>
     <string name="share_open">Open in Hihu</string>
+    <string name="widget_label">Player</string>
+    <string name="widget_description">The song playing, with buttons to control it.</string>
+    <string name="widget_nothing">Nothing playing yet</string>
+    <string name="widget_play">Play</string>
+    <string name="widget_pause">Pause</string>
+    <string name="widget_previous">Previous</string>
+    <string name="widget_next">Next</string>
 </resources>

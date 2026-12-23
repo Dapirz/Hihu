@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget as a drawing, for widget pickers that cannot show the layout (Android 11 and older). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="250dp"
+    android:height="72dp"
+    android:viewportWidth="250"
+    android:viewportHeight="72">
+    <path
+        android:fillColor="@color/widget_background"
+        android:pathData="M20,0H230A20,20 0,0 1,250 20V52A20,20 0,0 1,230 72H20A20,20 0,0 1,0 52V20A20,20 0,0 1,20 0Z" />
+    <path
+        android:fillColor="@color/widget_placeholder"
+        android:pathData="M18,8H56A8,8 0,0 1,64 16V56A8,8 0,0 1,56 64H18A8,8 0,0 1,10 56V16A8,8 0,0 1,18 8Z" />
+    <path
+        android:fillColor="@color/widget_on_surface"
+        android:pathData="M74,26h30v6h-30z" />
+    <path
+        android:fillColor="@color/widget_on_surface_variant"
+        android:pathData="M74,40h22v5h-22z" />
+    <group
+        android:translateX="114"
+        android:translateY="24">
+        <path
+            android:fillColor="@color/widget_on_surface"
+            android:pathData="M6,6h2v12L6,18zM9.5,12l8.5,6L18,6z" />
+    </group>
+    <path
+        android:fillColor="@color/widget_accent"
+        android:pathData="M174,16a20,20 0,1 1,0 40a20,20 0,1 1,0 -40z" />
+    <group
+        android:translateX="162"
+        android:translateY="24">
+        <path
+            android:fillColor="@color/widget_on_accent"
+            android:pathData="M8,5v14l11,-7z" />
+    </group>
+    <group
+        android:translateX="210"
+        android:translateY="24">
+        <path
+            android:fillColor="@color/widget_on_surface"
+            android:pathData="M6,18l8.5,-6L6,6v12zM16,6v12h2V6h-2z" />
+    </group>
+</vector>

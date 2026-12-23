@@ -173,6 +173,13 @@ class PlaybackService : MediaSessionService() {
         val app = application as HihuApplication
         retrying = Retrying(this, { session }, app.troubleLog).also { following += it }
         following += object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // Skipped while paused, from the notification or a car: state.Playback has let go by
+                // then, and binds for a moment, so the saved queue and the widget follow.
+                if (!active.playWhenReady) app.state.playback.connect()
+            }
+        }
+        following += object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
                     app.state.sleepTimer.ended()
@@ -622,6 +629,8 @@ class PlaybackService : MediaSessionService() {
             (application as HihuApplication).state.playback.flush()
             session?.release()
             session = null
+            // The process may end before the pause reaches the widget.
+            PlayerWidgetUpdater.showStopped(application as HihuApplication)
             stopSelf()
             return
         }

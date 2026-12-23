@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home screen widget. Android 12 and later take the phone's colours, in values-v31. -->
+<resources>
+    <color name="widget_background">#FFF3EDF7</color>
+    <color name="widget_on_surface">#FF1D1B20</color>
+    <color name="widget_on_surface_variant">#FF49454F</color>
+    <color name="widget_accent">#FFE8DEF8</color>
+    <color name="widget_on_accent">#FF1D192B</color>
+    <color name="widget_placeholder">#FFE6E0E9</color>
+    <color name="widget_ripple">#1F000000</color>
+
+    <dimen name="widget_radius">20dp</dimen>
+    <dimen name="widget_padding">12dp</dimen>
+    <dimen name="widget_padding_small">8dp</dimen>
+    <dimen name="widget_gap">12dp</dimen>
+    <dimen name="widget_cover">48dp</dimen>
+    <dimen name="widget_cover_tall">112dp</dimen>
+    <dimen name="widget_cover_radius">8dp</dimen>
+    <dimen name="widget_button">48dp</dimen>
+    <dimen name="widget_play_inset">4dp</dimen>
+    <dimen name="widget_title_size">14sp</dimen>
+    <dimen name="widget_artist_size">12sp</dimen>
+</resources>

@@ -82,6 +82,22 @@
             </intent-filter>
         </receiver>
 
+        <!-- The home screen widget. Its buttons go to a receiver no other app can reach. -->
+        <receiver
+            android:name=".PlayerWidget"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/player_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".PlayerWidgetButtons"
+            android:exported="false" />
+
         <service
             android:name=".HihuDownloadService"
             android:exported="false"
