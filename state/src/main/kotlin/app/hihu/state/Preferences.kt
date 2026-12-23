@@ -340,6 +340,29 @@ class Preferences(context: Context) {
         prefs.edit().putBoolean(KEY_DOWNLOAD_LIKES_MOBILE, value).apply()
     }
 
+    /** Asking GitHub once a day, while Hihu is open, whether a newer Hihu is out. On by default. */
+    private val _checkUpdates = MutableStateFlow(prefs.getBoolean(KEY_CHECK_UPDATES, true))
+    val checkUpdates: StateFlow<Boolean> = _checkUpdates.asStateFlow()
+
+    fun setCheckUpdates(value: Boolean) {
+        _checkUpdates.value = value
+        prefs.edit().putBoolean(KEY_CHECK_UPDATES, value).apply()
+    }
+
+    /** When GitHub was last asked for a newer version, in milliseconds since 1970; 0 before the first time. */
+    var updatesCheckedAt: Long
+        get() = prefs.getLong(KEY_UPDATES_CHECKED_AT, 0)
+        set(value) = prefs.edit().putLong(KEY_UPDATES_CHECKED_AT, value).apply()
+
+    /** The newest version GitHub told of, like "1.32.0", or null before the first answer. */
+    var newestVersion: String?
+        get() = prefs.getString(KEY_NEWEST_VERSION, null)
+        set(value) = prefs.edit().putString(KEY_NEWEST_VERSION, value).apply()
+
+    /** The version whose notice on Home the user closed, so it does not come back. */
+    var dismissedVersion: String?
+        get() = prefs.getString(KEY_DISMISSED_VERSION, null)
+        set(value) = prefs.edit().putString(KEY_DISMISSED_VERSION, value).apply()
     /** Hearted songs waiting for Wi-Fi to be downloaded. */
     fun pendingDownloads(): Set<String> = prefs.getStringSet(KEY_PENDING_DOWNLOADS, null).orEmpty().toSet()
 
@@ -389,6 +412,10 @@ class Preferences(context: Context) {
 
     private companion object {
         const val FILE = "settings"
+        const val KEY_CHECK_UPDATES = "check_updates"
+        const val KEY_UPDATES_CHECKED_AT = "updates_checked_at"
+        const val KEY_NEWEST_VERSION = "newest_version"
+        const val KEY_DISMISSED_VERSION = "dismissed_version"
         const val KEY_NORMALIZE = "normalize_volume"
         const val KEY_AUTOPLAY = "autoplay"
         const val KEY_ALBUM_VERSIONS = "album_versions"

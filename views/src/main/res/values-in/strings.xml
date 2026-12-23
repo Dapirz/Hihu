@@ -410,6 +410,20 @@
     <string name="cached_empty">Lagu yang kamu putar disimpan di sini saat streaming, sampai 200 MB, jadi bisa diputar tanpa internet.</string>
     <string name="top_empty">Lagu yang paling sering kamu dengar dalam 90 hari terakhir muncul di sini.</string>
 
+
+    <string name="update_title">Hihu %1$s sudah rilis</string>
+    <string name="update_detail">Versi baru mungkin memperbaiki lagu yang berhenti sendiri.</string>
+    <string name="update_see">Lihat</string>
+    <string name="update_close">Tutup pemberitahuan versi baru</string>
+    <string name="update_installed">Hihu %1$s</string>
+    <string name="update_tell">Kasih tahu kalau ada versi baru</string>
+    <string name="update_tell_detail">Bertanya ke GitHub sehari sekali selagi Hihu dibuka. Tidak ada data tentang kamu atau HP-mu yang dikirim, tapi GitHub bisa lihat alamat IP-mu, seperti situs web lain.</string>
+    <string name="update_check_now">Periksa sekarang</string>
+    <string name="update_checking">Memeriksa…</string>
+    <string name="update_latest">Ini sudah versi terbaru.</string>
+    <string name="update_failed">Gagal memeriksa. Coba lagi nanti.</string>
+    <string name="update_open">Buka halaman rilis</string>
+
     <string name="link_opening">Membuka link…</string>
     <string name="link_unavailable">Isi link ini privat atau sudah tidak ada.</string>
     <string name="link_network">Tidak bisa membuka link. Periksa koneksi lalu coba lagi.</string>

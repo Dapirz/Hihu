@@ -430,6 +430,20 @@
     <string name="cached_empty">Songs you play are kept here as they stream, up to 200 MB, so they play without internet.</string>
     <string name="top_empty">The songs you listen to most in the last 90 days show up here.</string>
 
+
+    <string name="update_title">Hihu %1$s is out</string>
+    <string name="update_detail">A new version may fix songs that stop playing.</string>
+    <string name="update_see">See it</string>
+    <string name="update_close">Close the new version notice</string>
+    <string name="update_installed">Hihu %1$s</string>
+    <string name="update_tell">Tell me about new versions</string>
+    <string name="update_tell_detail">Asks GitHub once a day while Hihu is open. Nothing about you or your phone is sent, though GitHub sees your IP address, as any website does.</string>
+    <string name="update_check_now">Check now</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_latest">You have the newest version.</string>
+    <string name="update_failed">Couldn\'t check. Try again later.</string>
+    <string name="update_open">Open the release page</string>
+
     <string name="link_opening">Opening link…</string>
     <string name="link_unavailable">What this link points at is private or no longer exists.</string>
     <string name="link_network">Couldn\'t open the link. Check your connection and try again.</string>

@@ -86,6 +86,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import app.hihu.state.Palette
+import app.hihu.state.Updates
 import app.hihu.views.shared.availablePalettes
 import app.hihu.views.shared.colors
 import app.hihu.views.shared.label
@@ -100,6 +101,7 @@ fun SettingsScreen(
     downloads: Downloads,
     hidden: HiddenSongs,
     bugReport: BugReport,
+    updates: Updates,
     account: Account,
     soundEffects: SoundEffects,
     onSignIn: () -> Unit,
@@ -390,6 +392,8 @@ fun SettingsScreen(
                 )
             }
             SettingsCard(R.string.settings_about) {
+                UpdateSection(updates, preferences)
+                CardDivider()
                 SendLog(bugReport)
             }
         }
@@ -807,7 +811,7 @@ private fun crossfadeLabel(seconds: Int): String = when (seconds == 0) {
 
 /** A setting that is on or off, with a line explaining it. The whole row toggles. */
 @Composable
-private fun Toggle(title: Int, detail: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Toggle(title: Int, detail: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
     val m = HihuTheme.metrics
     Row(
         verticalAlignment = Alignment.CenterVertically,

@@ -56,6 +56,7 @@ import app.hihu.state.StreamQuality
 import app.hihu.music.BestLyrics
 import app.hihu.music.lrclib.Lrclib
 import app.hihu.state.Store
+import app.hihu.state.Updates
 import app.hihu.views.shells.AppState
 import app.hihu.state.Account
 import app.hihu.state.AccountLikes
@@ -216,6 +217,7 @@ class HihuApplication : Application() {
             hidden = hidden,
             listening = Listening(store, playback, scope),
             bugReport = BugReport(versionName(), troubleLog, scope),
+            updates = Updates(versionName(), preferences, scope),
             loudness = normalizer::loudnessOf,
             links = youtube,
             preferences = preferences,
@@ -252,13 +254,17 @@ class HihuApplication : Application() {
         }
     }
 
-    /** Tells [offline] whether a screen of Hihu is showing, by counting the activities started. */
+    /**
+     * Tells [offline] whether a screen of Hihu is showing, by counting the activities started, and
+     * looks for a newer Hihu as one shows.
+     */
     private fun watchVisible() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0
             override fun onActivityStarted(activity: Activity) {
                 started++
                 offline.setVisible(true)
+                state.updates.check()
             }
             override fun onActivityStopped(activity: Activity) {
                 started = (started - 1).coerceAtLeast(0)

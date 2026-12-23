@@ -49,9 +49,11 @@ import app.hihu.music.SearchResult
 import app.hihu.music.Song
 import app.hihu.state.Home
 import app.hihu.state.PersonalRow
+import app.hihu.state.Updates
 import app.hihu.ui.HihuTheme
 import app.hihu.views.R
 import app.hihu.views.chrome.CommonSongItems
+import app.hihu.views.chrome.UpdateCard
 import app.hihu.views.shared.LoadMoreNearEnd
 import app.hihu.views.shared.ScreenTitle
 import app.hihu.views.shared.ShelfView
@@ -78,6 +80,8 @@ fun HomeScreen(
     /** YouTube Music's moods and genres, a chip each under the title; empty until they load. */
     moods: List<Mood> = emptyList(),
     onMood: (Mood) -> Unit = {},
+    /** Tells of a newer Hihu under the title; null leaves the notice out. */
+    updates: Updates? = null,
 ) {
     val m = HihuTheme.metrics
     val personal by home.personal.collectAsStateWithLifecycle()
@@ -104,7 +108,13 @@ fun HomeScreen(
     val list = rememberLazyListState()
     val more = shelves.more(home::loadMore)
 
+    val update = updates?.notice?.collectAsStateWithLifecycle()?.value
+
     LaunchedEffect(home) { home.open() }
+    // A list keeps its first row in place, so one added above it would arrive out of sight.
+    LaunchedEffect(update) {
+        if (update != null && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0)
+    }
     LoadMoreNearEnd(list, more)
 
     Box(Modifier.fillMaxSize()) {
@@ -118,6 +128,7 @@ fun HomeScreen(
                 actions = { if (m.compact) onShuffle?.let { ShuffleIcon(shuffling, it) } },
             )
             LazyColumn(state = list, contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + m.gapLg)) {
+                if (updates != null && update != null) item(key = "update") { UpdateCard(update, updates) }
                 if (!m.compact) {
                     onShuffle?.let { shuffle -> item(key = "shuffle") { ShufflePill(shuffling, shuffle) } }
                     if (moods.isNotEmpty()) item(key = "moods") { MoodChips(moods, onMood) }

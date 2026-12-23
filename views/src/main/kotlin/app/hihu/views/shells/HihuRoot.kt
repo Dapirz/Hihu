@@ -137,6 +137,7 @@ import app.hihu.views.chrome.SongInfoSheet
 import app.hihu.state.BugReport
 import app.hihu.state.LinkOpener
 import app.hihu.views.chrome.OpenedLink
+import app.hihu.state.Updates
 import app.hihu.state.RecentSources
 import app.hihu.music.PlaylistLinks
 
@@ -171,6 +172,8 @@ class AppState(
     val listening: Listening,
     /** The log to attach to a bug report. */
     val bugReport: BugReport,
+    /** Whether a newer Hihu is out on GitHub. */
+    val updates: Updates,
     /** How many decibels a song is louder than usual, as kept on the device, or null when not known. */
     val loudness: (uri: String) -> KnownLoudness,
     /** Song links to share, from the provider that has them. */
@@ -404,6 +407,7 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                         app.downloads,
                         app.hidden,
                         app.bugReport,
+                        app.updates,
                         app.account,
                         app.soundEffects,
                         onSignIn = { navigator.push(Destination.SignIn) },
@@ -456,6 +460,7 @@ private fun Screens(app: AppState, onNewPlaylist: () -> Unit, onImportPlaylist: 
                                 shuffling = discovering,
                                 moods = explorePage.feed?.moods.orEmpty(),
                                 onMood = openMood,
+                                updates = app.updates,
                             )
                             Destination.Explore -> ExploreScreen(
                                 explore = app.explore,
