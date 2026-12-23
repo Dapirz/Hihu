@@ -63,6 +63,8 @@ Built with Kotlin, Jetpack Compose and Media3.
 - A stream that drops is tried again by itself, and waits for the network when the phone is offline.
 - A long title gets smaller letters and a third line in the player, and shows whole when tapped
   if it is still cut off.
+- A home screen widget with the cover, title and previous, play and next, in the phone's colours.
+  Resize it for a bigger cover; a narrow one keeps only play.
 - Notification, lockscreen and headset controls, with a heart to add the song to your
   favourites. A headset's play button picks up the last queue after Hihu was closed, and
   optionally a paused song carries on when headphones connect.
@@ -90,6 +92,9 @@ Built with Kotlin, Jetpack Compose and Media3.
   releases from the artists you play) and YouTube Music's home shelves, no account needed.
 - **Play something new**, under Home's greeting, plays songs new to you in a random order, from
   the radios of a few songs you hearted or played, leaving out what you already know.
+- Open YouTube and YouTube Music links straight from other apps, by tapping or sharing them: a song
+  plays with its radio, a playlist or album opens its page. From Android 12 on, allow the links once
+  in Settings.
 - An Explore tab: moods and genres, new albums and music videos, and what is trending in your
   country, from YouTube Music's charts. The moods also sit as chips on Home and in Search.
 - Open an album or an artist and play or shuffle its songs, or start a radio from any artist or
@@ -114,6 +119,9 @@ Built with Kotlin, Jetpack Compose and Media3.
 - Hold a song to select several, then queue, add to a playlist, download or hide them at once,
   or take them out of the playlist they are in. Hold a playlist to delete several at once, or
   rename or delete one from its menu; a deletion can be undone for a few seconds.
+- Back up your playlists, favourites, history, statistics and settings to one file, and restore it
+  on this phone or another. Restoring adds to what is there and puts the file's
+  settings in place. Downloads and the sign-in are not in it.
 - Search within your library, with or without accents.
 - Browse the music files on your phone, and play or shuffle all of them.
 
@@ -145,6 +153,8 @@ Built with Kotlin, Jetpack Compose and Media3.
   Settings (Android 13 and newer). Any other language shows English.
 - A plainer player if you like: the jump, sleep timer, equalizer, Latin letters and lyrics
   timing buttons can each be hidden in Settings.
+- Home tells you when a new version is out, with a link to it. Hihu downloads nothing by itself, and
+  this can be turned off in Settings.
 - Fits small windows, like Samsung's pop-up view over a game, by drawing everything smaller.
 
 ### Your account (optional)
@@ -164,8 +174,13 @@ too, Hihu also sends the title, artist, album and length to lrclib.net, and noth
 when each word is sung. With "Word by word" off in Settings it does so only for files on your phone
 and songs YouTube Music has no timed lyrics for. Lyrics are only looked up while they are on
 screen, or when a song is downloaded, to keep them with it.
+Once a day while it is open, Hihu asks GitHub for its latest release, to tell you about new
+versions. Nothing about you or your phone is sent, though GitHub sees your IP address, as any
+website does. "Tell me about new versions" in Settings turns it off.
 Importing a Spotify playlist opens its public page on open.spotify.com, with no account, and
 looks for each song on YouTube Music.
+A backup is a readable file with your playlists, history and searches in it, saved only where you
+choose. The YouTube Music session is never part of it.
 
 ## Install
 
@@ -182,7 +197,8 @@ has most likely changed something: try the [latest release](../../releases/lates
 on your phone and your downloads keep playing.
 
 Open an issue with the **Bug report** template. In Hihu, **Settings → About → Send log** shares
-Hihu's own log from this run, with web addresses taken out, to paste into it.
+Hihu's own log from this run, with web addresses taken out, to paste into it, with a short record
+of songs that would not load in this run and earlier ones (the error and the network, not which song).
 
 ## Build
 

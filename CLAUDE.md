@@ -8,12 +8,17 @@ Media3. GPL-3.0-or-later. The module layout and rules follow Sonora's crate layo
 
 ```
 app/            composition root: Application, MainActivity, PlaybackService (ExoPlayer + MediaSession),
+                Retrying (what happens when a song will not load),
                 Offline (Media3 downloads and the cache the player reads through), HihuDownloadService,
                 Normalizer (the player's volume per song, from each song's loudness, kept on the device),
-                AudioOutputs (where the music comes out now, for the equalizer kept per output)
+                AudioOutputs (where the music comes out now, for the equalizer kept per output),
+                PlayerWidget (the home screen widget, plain RemoteViews; its buttons go through
+                state.Playback, and until that connects it shows the saved queue's song, paused)
 views/          screens/, shells/ (HihuRoot), chrome/ (mini player), shared/ (Artwork, SongList, Message)
 state/          app-wide state holders and all async work: Playback, Library, Search, Collections, Pager,
-                SearchHistory, PlaylistImport, Home, RecentSources (the albums and playlists played from lately), Explore,
+                SearchHistory, PlaylistImport, LinkOpener (YouTube links tapped or shared in other apps),
+                Backup (what Hihu keeps, in one JSON file that is merged back), Updates (a newer release on
+                GitHub, asked once a day; it only tells), Home, RecentSources (the albums and playlists played from lately), Explore,
                 Moods, Radio, SongLyrics (with LyricsLatin, lyrics in Latin letters through
                 Android's ICU, offline, and JapaneseReadings, Japanese read with Kuromoji, whose 13 MB
                 IPADIC jar is left out of the APK and fetched once from Maven Central, checked by
@@ -24,7 +29,8 @@ state/          app-wide state holders and all async work: Playback, Library, Se
                 Listening (how long each song is heard per day, and the statistics and streak from it), LikedDownloads
                 (hearted songs downloaded, over Wi-Fi or mobile data too), DownloadExtras (a download's cover,
                 lyrics and chapters kept for offline), KeptPlaylists (playlists kept downloaded in full, on Wi-Fi),
-                BugReport (the log a user shares for a bug), SleepTimer, SoundEffects (the phone's
+                BugReport (the log a user shares for a bug, with TroubleLog's record of songs that would not
+                load, kept across runs), SleepTimer, SoundEffects (the phone's
                 equalizer, asked once at start, with choices kept per output, which the service follows), AutoLists (the songs kept
                 from streaming, behind KeptStreams, and the top 50), StreamQuality (the quality each stream opens in,
                 with a pick for the playing song only, read by the resolver through the app)
@@ -62,6 +68,8 @@ views → ui, router
 - The database goes through `state.Store`, which runs every query on one background thread.
   A schema change bumps `HihuDatabase.VERSION` and adds its statements under that version in
   `MIGRATIONS`; never edit a table that has shipped. Settings are SharedPreferences in `state.Preferences`.
+- What the user would miss goes into `state.Backup`: a new table there, a new setting in
+  `Preferences`' `TYPES`. A backup file is untrusted: check whatever is read from it.
 
 - `state` and `views` see only the interfaces and models in `music`, never a provider module.
   Only `app/` names a concrete provider.
@@ -84,7 +92,13 @@ views → ui, router
   beyond the streams (about 0.1 s against 0.9 s), and as one visitor kept in memory for the run.
   YouTube cuts some visitors off a little after the first megabyte of every song (403 on the
   second chunk); `invalidate` then lets that visitor go. Anything else of a video, like its
-  chapters, is asked for apart, never while resolving.
+  chapters, is asked for apart, never while resolving. A failure to resolve that is not about the
+  song itself, nor a failed connection, also lets the visitor go.
+- A song that will not load is `app/Retrying`'s: tried again after 2, 4 and 8 s with the phone kept
+  awake, or once the network is back; one bad song is skipped, but when the next fails too with
+  nothing played in between, it is stayed on with waits up to a minute, about 5 minutes in all, then
+  paused. What goes on reaches `state.Playback` in the session extras (`Trouble`), which the players
+  show in place of the artist.
 - `music/youtube` is the only module that knows NewPipeExtractor. Its R8 rules live in
   `app/proguard-rules.pro`; a release build that cannot search usually means a missing keep rule.
 
