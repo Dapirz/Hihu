@@ -233,15 +233,18 @@ def test_settings(d):
     """The Settings groups come in their order, each with the switches that belong to it."""
     open_settings(d)
     groups = ["YouTube Music", "Appearance", "Streaming", "Sound", "Playback", "Player buttons", "Lyrics",
-              "Library", "Downloads", "About"]
+              "Library", "Downloads", "Backup", "About"]
     rows = {
         "Streaming": ["on Wi-Fi", "Keep recent songs"],
         "Sound": ["Skip silence", "Crossfade", "Equalizer"],
+        "Playback": ["Open YouTube Music links"],
         "Player buttons": ["Jump buttons", "Sleep timer button", "Equalizer button"],
         "Lyrics": ["Word by word", "Keep screen on", "Latin letters button", "Timing buttons"],
+        "Backup": ["^Back up$", "^Restore$"],
+        "About": ["Tell me about new versions", "Check now", "Send log"],
     }
     seen, labels = [], []
-    for _ in range(14):
+    for _ in range(17):
         nodes = d.nodes()
         labels += [n[0] for n in nodes]
         for n in d.find("^(%s)$" % "|".join(map(re.escape, groups)), nodes):
@@ -524,14 +527,20 @@ def test_player(d):
     play_long_mix(d)
     chapter = d.wait(r"^Chapters, now playing: ", timeout=15)
     d.shot("player")
+    # Paused, so playback cannot run on between two readings on a slow device.
+    d.tap(d.find(r"^Pause$")[-1])
+    deadline = time.time() + 10
+    while d.playing():
+        check(time.time() < deadline, "the mix does not pause")
+        time.sleep(0.5)
     start = d.position_ms()
     d.tap(r"^Ahead 10 seconds$")
     ahead = d.position_ms()
-    # Playing on between the readings, a slow device adds a few seconds to each jump.
-    check(8000 <= ahead - start <= 15000, "ahead moved %d ms" % (ahead - start))
+    check(9000 <= ahead - start <= 11000, "ahead moved %d ms" % (ahead - start))
     d.tap(r"^Back 10 seconds$")
     back = d.position_ms()
-    check(-11000 <= back - ahead <= -5000, "back moved %d ms" % (back - ahead))
+    check(-11000 <= back - ahead <= -9000, "back moved %d ms" % (back - ahead))
+    ensure_playing(d)
     d.tap(chapter)
     d.wait(r"^Chapters$")
     times = [n for n in d.find(r"^\d+:\d\d$") if n[1] < d.width // 4]
@@ -571,6 +580,17 @@ def test_sleep_chapter(d):
 
 def test_search(d):
     """Search: songs, albums and the artist come up for each kind, and the search is kept as recent."""
+    # Whether the search was among the recent ones before: then it is left there.
+    home(d)
+    d.tap(r"^Search$")
+    clear = d.find(r"^Clear$")
+    if clear:
+        d.tap(clear[0])
+    try:
+        d.scroll_to(r"^Remove %s$" % SEARCH_QUERY, tries=8)
+        kept = True
+    except Fail:
+        kept = False
     search_for(d, SEARCH_QUERY, "Songs")
     check(not d.find(r"^Couldn't reach"), "search failed")
     result(d, r"Radiohead")
@@ -579,8 +599,10 @@ def test_search(d):
     result(d, r"OK Computer|In Rainbows|Kid A|The Bends|Pablo Honey|Amnesiac|Hail to the Thief|A Moon Shaped Pool")
     d.tap(r"^Artists$")
     result(d, r"^Radiohead$")
-    # Emptied, the field shows the recent searches; this one is taken off them again.
+    # Emptied, the field shows the recent searches; this one is taken off them again, if the test added it.
     d.tap(d.top(r"^Clear$"))
+    if kept:
+        return
     remove = d.wait(r"^Remove %s$" % SEARCH_QUERY)
     d.tap(remove)
     d.gone(r"^Remove %s$" % SEARCH_QUERY)
@@ -671,14 +693,17 @@ def test_kanji(d):
         d.tap(r"^Lyrics$")
     latin = d.wait(r"^Lyrics in Latin letters$", timeout=20)
     # Latin letters on: the first time, the dictionary is fetched (13 MB) before the kanji read.
-    switched = not d.find(r"[a-z]{3,} [a-z]{2,}")
+    # Only lines of the lyrics count: button labels like "Smaller lyrics" hold lowercase words too.
+    latin_line = re.compile(r"[a-zāīūēō' ,.!?~-]+")
+    shown = [n for n in d.nodes() if d.height // 10 < n[2] < d.height * 0.72]
+    switched = not any(" " in n[0] and latin_line.fullmatch(n[0]) for n in shown)
     if switched:
         d.tap(latin)
     han = re.compile(r"[\u4e00-\u9fff]")
     deadline = time.time() + 90
     while True:
         nodes = [n for n in d.nodes() if d.height // 10 < n[2] < d.height * 0.72]
-        pairs = [(a[0], b[0]) for a, b in zip(nodes, nodes[1:]) if han.search(a[0]) and re.fullmatch(r"[a-zāīūēō' ,.!?~-]+", b[0])]
+        pairs = [(a[0], b[0]) for a, b in zip(nodes, nodes[1:]) if han.search(a[0]) and latin_line.fullmatch(b[0])]
         if pairs:
             break
         check(time.time() < deadline, "no kanji line came out in Latin letters")
