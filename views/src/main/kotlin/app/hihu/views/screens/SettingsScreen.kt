@@ -292,6 +292,8 @@ fun SettingsScreen(
                     checked = stopOnClose,
                     onChange = preferences::setStopOnClose,
                 )
+                CardDivider()
+                LinksSection()
             }
             // Which of the player's own buttons show, for a plainer player.
             SettingsCard(R.string.player_buttons) {
@@ -482,7 +484,7 @@ private fun Language() {
 
 /** A smaller heading inside a card, for one part of it. */
 @Composable
-private fun SubHeading(title: Int) {
+internal fun SubHeading(title: Int) {
     val m = HihuTheme.metrics
     Text(
         stringResource(title),

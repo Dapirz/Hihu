@@ -409,6 +409,16 @@
     <string name="section_top">Top 50 kamu</string>
     <string name="cached_empty">Lagu yang kamu putar disimpan di sini saat streaming, sampai 200 MB, jadi bisa diputar tanpa internet.</string>
     <string name="top_empty">Lagu yang paling sering kamu dengar dalam 90 hari terakhir muncul di sini.</string>
+
+    <string name="link_opening">Membuka link…</string>
+    <string name="link_unavailable">Isi link ini privat atau sudah tidak ada.</string>
+    <string name="link_network">Tidak bisa membuka link. Periksa koneksi lalu coba lagi.</string>
+    <string name="link_not_supported">Hihu tidak bisa membuka link ini. Yang bisa dibuka lagu, playlist, dan album.</string>
+    <string name="link_close">Tutup</string>
+    <string name="links_title">Buka link YouTube Music di Hihu</string>
+    <string name="links_on">Aktif. Untuk mengubah link-nya, ketuk di sini.</string>
+    <string name="links_off">Nonaktif. Ketuk di sini, lalu nyalakan alamat web-nya, atau ketuk \"Tambahkan link\" kalau HP kamu menampilkannya. Selama aplikasi YouTube Music atau YouTube terpasang, link-nya diambil aplikasi itu dulu: matikan \"Buka link yang didukung\" di aplikasi tersebut.</string>
+    <string name="links_older">Ketuk di sini, lalu \"Buka secara default\", dan izinkan Hihu membuka link yang didukung. Kalau masih terbuka di YouTube Music, matikan pilihan itu di YouTube Music.</string>
     <string name="trouble_retrying">Lagunya gagal dimuat. Mencoba lagi…</string>
     <string name="trouble_waiting">Tidak ada internet. Menunggu tersambung…</string>
     <string name="trouble_stopped">Lagu sedang tidak bisa dimuat. Ketuk putar untuk mencoba lagi.</string>

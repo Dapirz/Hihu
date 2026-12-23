@@ -72,11 +72,13 @@ class Radio(
         job?.cancel()
         fresh()
         // Shuffle off: the radio adds songs at the end and counts what is left in play order.
-        playback.play(listOf(song), 0, shuffle = false)
-        if (!source.hasRadio(song)) return
-        generation = playback.generation
-        _seed.value = song.title
-        job = scope.launch { load { source.radio(song) } }
+        playback.play(listOf(song), 0, shuffle = false) {
+            if (source.hasRadio(song)) {
+                generation = playback.generation
+                _seed.value = song.title
+                job = scope.launch { load { source.radio(song) } }
+            }
+        }
     }
 
     fun isMix(collection: Collection): Boolean = source.isMix(collection)

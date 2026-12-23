@@ -135,6 +135,8 @@ import app.hihu.state.HiddenSongs
 import app.hihu.state.Listening
 import app.hihu.views.chrome.SongInfoSheet
 import app.hihu.state.BugReport
+import app.hihu.state.LinkOpener
+import app.hihu.views.chrome.OpenedLink
 import app.hihu.state.RecentSources
 import app.hihu.music.PlaylistLinks
 
@@ -161,6 +163,8 @@ class AppState(
     val recentSources: RecentSources,
     val moods: Moods,
     val playlistImport: PlaylistImport,
+    /** Opens the links other apps send. */
+    val linkOpener: LinkOpener,
     val downloads: Downloads,
     val hidden: HiddenSongs,
     /** How long each song is heard, for the listening statistics. */
@@ -301,6 +305,14 @@ fun HihuRoot(app: AppState) {
                     info?.let { song ->
                         SongInfoSheet(song, app.playback, app.preferences, app.loudness, onDismiss = { info = null })
                     }
+                    OpenedLink(
+                        opener = app.linkOpener,
+                        onPlayer = { app.navigator.push(Destination.Player) },
+                        onPage = { collection ->
+                            app.collections.open(collection)
+                            app.navigator.push(Destination.Collection(collection.id))
+                        },
+                    )
                     importing?.let { link ->
                         ImportDialog(
                             importer = app.playlistImport,

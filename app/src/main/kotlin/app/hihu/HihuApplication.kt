@@ -41,6 +41,7 @@ import app.hihu.state.Listening
 import app.hihu.state.Home
 import app.hihu.state.Moods
 import app.hihu.state.Library
+import app.hihu.state.LinkOpener
 import app.hihu.state.Playback
 import app.hihu.state.PlaylistImport
 import app.hihu.state.Playlists
@@ -178,6 +179,8 @@ class HihuApplication : Application() {
             preferences.downloadLikesMobile.collect { allowed -> if (allowed) likedDownloads.downloadWaiting() }
         }
         watchVisible()
+        val radio = Radio(youtube, playback, preferences.autoplay, hidden.rule, history, favorites, scope)
+        val playlistImport = PlaylistImport(youtube, listOf(SpotifyPlaylists(versionName())), youtube, playlists, scope)
         state = AppState(
             navigator = Navigator(Destination.Home),
             library = Library(MediaStoreLibrary(this), scope),
@@ -188,7 +191,7 @@ class HihuApplication : Application() {
             favorites = favorites,
             history = history,
             playback = playback,
-            radio = Radio(youtube, playback, preferences.autoplay, hidden.rule, history, favorites, scope),
+            radio = radio,
             // YouTube Music first: its timed lines follow the very recording that plays. LRCLIB
             // covers what it lacks, and the files on the phone, which YouTube Music does not know.
             streamQuality = streamQuality,
@@ -207,7 +210,8 @@ class HihuApplication : Application() {
             home = Home(youtube, youtube, history, favorites, hidden.rule, scope),
             recentSources = RecentSources(store, playlists, scope),
             moods = Moods(youtube, scope),
-            playlistImport = PlaylistImport(youtube, listOf(SpotifyPlaylists(versionName())), youtube, playlists, scope),
+            playlistImport = playlistImport,
+            linkOpener = LinkOpener(youtube, radio, playlistImport, scope),
             downloads = downloads,
             hidden = hidden,
             listening = Listening(store, playback, scope),

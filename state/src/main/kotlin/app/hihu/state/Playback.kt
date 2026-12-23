@@ -397,13 +397,18 @@ class Playback(
         }
     }
 
-    /** Replaces the queue with [songs] and starts playing at [start], turning shuffle on or off if [shuffle] says. */
-    fun play(songs: List<Song>, start: Int, shuffle: Boolean? = null) {
-        val c = controller ?: return later { play(songs, start, shuffle) }
+    /**
+     * Replaces the queue with [songs] and starts playing at [start], turning shuffle on or off if
+     * [shuffle] says. [onSet] runs once the queue is replaced, with its [generation]: later than this
+     * returns when the player is still connecting.
+     */
+    fun play(songs: List<Song>, start: Int, shuffle: Boolean? = null, onSet: () -> Unit = {}) {
+        val c = controller ?: return later { play(songs, start, shuffle, onSet) }
         restoring?.cancel()
         shuffle?.let { c.shuffleModeEnabled = it }
         generation++
         c.setMediaItems(songs.map(::toMediaItem), start, 0)
+        onSet()
         // Nothing is fetched until the first track is the recording it should play as.
         val first = songs.getOrNull(start) ?: return
         whenChecked(first) {

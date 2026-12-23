@@ -429,6 +429,16 @@
     <string name="section_top">Your top 50</string>
     <string name="cached_empty">Songs you play are kept here as they stream, up to 200 MB, so they play without internet.</string>
     <string name="top_empty">The songs you listen to most in the last 90 days show up here.</string>
+
+    <string name="link_opening">Opening link…</string>
+    <string name="link_unavailable">What this link points at is private or no longer exists.</string>
+    <string name="link_network">Couldn\'t open the link. Check your connection and try again.</string>
+    <string name="link_not_supported">Hihu can\'t open this link. It opens songs, playlists and albums.</string>
+    <string name="link_close">Close</string>
+    <string name="links_title">Open YouTube Music links in Hihu</string>
+    <string name="links_on">On. To change which links, tap here.</string>
+    <string name="links_off">Off. Tap here, then switch on the web addresses, or tap \"Add link\" if your phone shows that. While the YouTube Music or YouTube app is installed, it takes them first: turn off \"Open supported links\" for that app.</string>
+    <string name="links_older">Tap here, then \"Open by default\", and let Hihu open supported links. If YouTube Music still takes them, turn that off for it.</string>
     <string name="trouble_retrying">Couldn\'t load the song. Trying again…</string>
     <string name="trouble_waiting">No internet. Waiting to go on…</string>
     <string name="trouble_stopped">Songs won\'t load right now. Tap play to try again.</string>
