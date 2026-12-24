@@ -79,8 +79,8 @@ Built with Kotlin, Jetpack Compose and Media3.
 - The player shows how the song is coded and the quality it streams in, like "Opus · High".
   Tap it to play just that song in another quality. Three streaming qualities, set apart for
   Wi-Fi and mobile data.
-- Optionally, skip the silent stretches inside a song, pause when the media volume goes down to
-  zero (and play on when it comes up), and stop the music when Hihu is swiped away.
+- Optionally, skip the silent stretches inside a song and pause when the media volume goes down to
+  zero (and play on when it comes up). Swiping Hihu away stops the music unless you turn that off.
 
 ### Finding music
 

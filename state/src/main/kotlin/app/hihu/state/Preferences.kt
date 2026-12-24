@@ -219,8 +219,8 @@ class Preferences(context: Context) {
         prefs.edit().putBoolean(KEY_PAUSE_ON_MUTE, value).apply()
     }
 
-    /** Stopping the music when Hihu is swiped away from the recent apps. Off by default: it plays on. */
-    private val _stopOnClose = MutableStateFlow(prefs.getBoolean(KEY_STOP_ON_CLOSE, false))
+    /** Stopping the music when Hihu is swiped away from the recent apps. On by default; off, it plays on. */
+    private val _stopOnClose = MutableStateFlow(prefs.getBoolean(KEY_STOP_ON_CLOSE, true))
     val stopOnClose: StateFlow<Boolean> = _stopOnClose.asStateFlow()
 
     fun setStopOnClose(value: Boolean) {
