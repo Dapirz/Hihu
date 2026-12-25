@@ -49,8 +49,10 @@ music/youtube/  YouTube Music through NewPipeExtractor: search by kind, suggesti
                 the trending chart from YouTube Music's own charts page (charts.youtube.com now wants a
                 reCAPTCHA token, which Hihu does not get around), and resolving
                 `hihu-yt://` URIs to audio streams (asking only for the streams, as one anonymous visitor per run,
-                since YouTube cuts some visitors off a minute into each song: HttpDownloader), opening shared playlist links (PlaylistLinks), and each
-                song's loudness from YouTube's iOS player answer (YouTubeLoudness, SongLoudness)
+                since YouTube cuts some visitors off a minute into each song: HttpDownloader; when NewPipe's way
+                fails, asked once more as another client: YouTubeOtherClient), opening shared playlist links
+                (PlaylistLinks), and each song's loudness from YouTube's iOS player answer (YouTubeLoudness,
+                SongLoudness)
 router/         Destination (tabs, collections, playlists, queue, settings, player) and the Navigator back stack, pure Kotlin
 storage/        hihu.db on the platform's SQLite: schema and upgrades only; the queries live in state
 ui/             design system: HihuTheme, Metrics, CoverColors, Icons and drawables
@@ -93,12 +95,22 @@ views → ui, router
   YouTube cuts some visitors off a little after the first megabyte of every song (403 on the
   second chunk); `invalidate` then lets that visitor go. Anything else of a video, like its
   chapters, is asked for apart, never while resolving. A failure to resolve that is not about the
-  song itself, nor a failed connection, also lets the visitor go.
+  song itself, nor a failed connection, also lets the visitor go, except the bot check
+  (`SignInConfirmNotBotException`): on mobile data addresses it falls on requests at random, not by
+  visitor or client (12 of 32 player calls, measured 2026-12-25).
+- A failure that is not about the song nor the connection also has the streams asked for once more
+  as an older visionOS app (`YouTubeOtherClient`), anonymous with a new visitor each time; it gives
+  no broadcasts, so a live URI stays NewPipe's. When a refusal (bot check or rate limit) is what
+  stops both, the resolver throws `StreamsRefusedException`, not an `IOException`, so ExoPlayer
+  does not retry it by itself. The itag given out for a song and quality is kept for the run and
+  taken again by either way, so a song refreshed midway reads on from the same byte.
 - A song that will not load is `app/Retrying`'s: tried again after 2, 4 and 8 s with the phone kept
   awake, or once the network is back; one bad song is skipped, but when the next fails too with
   nothing played in between, it is stayed on with waits up to a minute, about 5 minutes in all, then
-  paused. What goes on reaches `state.Playback` in the session extras (`Trouble`), which the players
-  show in place of the artist.
+  paused. A `StreamsRefusedException` is not the song's fault and the next would fail too: it is
+  stayed on, tried after 5, 10, 20, 40, 60 and 120 s, then paused, with no skip. What goes on
+  reaches `state.Playback` in the session extras (`Trouble`), which the players show in place of
+  the artist.
 - `music/youtube` is the only module that knows NewPipeExtractor. Its R8 rules live in
   `app/proguard-rules.pro`; a release build that cannot search usually means a missing keep rule.
 
@@ -165,6 +177,10 @@ streamed anonymously. Look for a new NewPipeExtractor release first: raise `newp
 device that a song plays past its first minute, that skipping to a new song takes under a second,
 and search, a broadcast, a long mix's chapters and a download. `HttpDownloader` counts on NewPipe
 taking the streams as the visionOS client and on its request paths: check those on every update.
+The second way, `YouTubeOtherClient`, is used only when NewPipe's fails for no fault of the song or
+the connection. It is the only other client kept: on 2026-12-25 the others tried were cut off
+after 1 MB (Android VR) or gave no URLs (iOS). Should YouTube retire its client version, bump or
+replace it there.
 
 ## Code style
 
