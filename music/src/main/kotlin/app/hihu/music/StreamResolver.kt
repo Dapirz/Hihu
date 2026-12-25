@@ -41,6 +41,14 @@ class LiveStreamException(val uri: String) : java.io.IOException("the song is a 
 class LiveStreamEndedException(val uri: String) : java.io.IOException("the live broadcast has ended")
 
 /**
+ * Thrown by [StreamResolver.resolve] when the provider turns this network away for now, whatever
+ * the song. Not an [java.io.IOException] on purpose: ExoPlayer's loader tries those again several
+ * times by itself, but fails at once on others, wrapped in an `UnexpectedLoaderException` with the
+ * error code `IO_UNSPECIFIED`.
+ */
+class StreamsRefusedException(message: String, cause: Throwable) : RuntimeException(message, cause)
+
+/**
  * The URI a live broadcast is opened under: the song's own URI with a marker, so the resolver
  * hands back the broadcast's HLS playlist instead of a file.
  */

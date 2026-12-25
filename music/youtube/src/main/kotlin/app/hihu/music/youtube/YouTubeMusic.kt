@@ -36,6 +36,7 @@ import app.hihu.music.SearchResult
 import app.hihu.music.SongLoudness
 import app.hihu.music.Song
 import app.hihu.music.StreamResolver
+import app.hihu.music.StreamsRefusedException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.exceptions.AccountTerminatedException
@@ -43,6 +44,8 @@ import org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException
 import org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException
 import org.schabi.newpipe.extractor.exceptions.PaidContentException
 import org.schabi.newpipe.extractor.exceptions.PrivateContentException
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import org.schabi.newpipe.extractor.exceptions.YoutubeMusicPremiumContentException
 import java.io.IOException
 import org.schabi.newpipe.extractor.Image
@@ -64,13 +67,13 @@ import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubePlaylistLinkHandlerFactory
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeStreamLinkHandlerFactory
-import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
 import app.hihu.music.SessionExpired
 import kotlinx.coroutines.CancellationException
+import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import org.schabi.newpipe.extractor.Page as NewPipePage
@@ -96,6 +99,19 @@ class YouTubeMusic(
     private val http = HttpDownloader()
     private val resolved = ConcurrentHashMap<String, Cached>()
 
+    private val country = locale.country.ifBlank { FALLBACK_COUNTRY }
+
+    /**
+     * The itag last given out for each song and quality this run, the oldest let go first. A song
+     * resolved again, by either way, takes the same one: the same itag is the same file, so a song
+     * refreshed or kept in part midway reads on from the same byte.
+     */
+    private val itags: MutableMap<String, Int> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, Int>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>): Boolean = size > ITAGS_KEPT
+        },
+    )
+
     /** The chapters of each video opened, by id, as far as they were asked for. */
     private val chaptersOf = ConcurrentHashMap<String, List<Chapter>>()
 
@@ -113,7 +129,6 @@ class YouTubeMusic(
     private val account: YouTubeFeed
 
     init {
-        val country = locale.country.ifBlank { FALLBACK_COUNTRY }
         val language = locale.language.ifBlank { "en" }
         NewPipe.init(http, Localization(locale.language, country), ContentCountry(country))
         feed = YouTubeFeed(InnerTube(language, country), kinds)
@@ -548,33 +563,70 @@ class YouTubeMusic(
         val key = "$id@$wanted"
         if (!live) resolved[key]?.takeIf { it.expiresAt > now }?.let { return it.stream }
 
+        return fromEither(uri, id, wanted, now)
+    }
+
+    /**
+     * Asks for the streams NewPipe's way and, when that fails for no fault of the song or the
+     * connection, once as the other client ([YouTubeOtherClient]). A broadcast under its live URI
+     * is NewPipe's alone. Throws [StreamsRefusedException] when YouTube turns this network away.
+     */
+    private fun fromEither(uri: String, id: String, wanted: AudioQuality, now: Long): ResolvedStream {
         try {
-            return fetchStream(uri, id, wanted, now)
+            return fromNewPipe(uri, id, wanted, now)
         } catch (e: Exception) {
-            // YouTube may have turned this visitor away, not the song: the next try is another one.
+            if (!worthAnotherWay(e)) throw e
             if (blamesVisitor(e)) http.forgetVisitor(http.visitor)
+            var other: Exception? = null
+            if (!LiveStreams.isLive(uri)) {
+                try {
+                    return fromOtherClient(id, wanted, now)
+                } catch (second: Exception) {
+                    other = second
+                }
+            }
+            if (isRefusal(e) || other is YouTubeOtherClient.Refused) {
+                val otherReason = when (val o = other) {
+                    null -> "not asked"
+                    is YouTubeOtherClient.Refused -> o.reason
+                    else -> o.javaClass.simpleName
+                }
+                val message = "youtube: refusing this network (NewPipe: ${e.javaClass.simpleName}; other client: $otherReason)"
+                throw StreamsRefusedException(message, e).also { thrown -> other?.let(thrown::addSuppressed) }
+            }
+            other?.let(e::addSuppressed)
             throw e
         }
     }
 
+    /** Whether [e] says YouTube turns this network or visitor away for now. */
+    private fun isRefusal(e: Exception): Boolean =
+        generateSequence<Throwable>(e) { it.cause }.any { it is SignInConfirmNotBotException || it is ReCaptchaException }
+
     /**
-     * Whether [e], from opening a song's streams, may be the fault of the anonymous visitor. Not
-     * when it is about the song itself, nor when the connection failed.
+     * Whether another way of asking may get past [e]: not when it is about the song itself, nor
+     * when the connection failed, which NewPipe may wrap in an error of its own.
      */
-    private fun blamesVisitor(e: Exception): Boolean = when (e) {
-        is LiveStreamException, is LiveStreamEndedException -> false
+    private fun worthAnotherWay(e: Exception): Boolean = when (e) {
+        is LiveStreamException, is LiveStreamEndedException,
         is AgeRestrictedContentException, is PrivateContentException, is PaidContentException,
         is YoutubeMusicPremiumContentException, is GeographicRestrictionException, is AccountTerminatedException,
         -> false
-        // NewPipe wraps some of the connection's errors in its own.
         else -> generateSequence<Throwable>(e) { it.cause }.none { it is IOException }
     }
 
-    /** Asks YouTube for the streams of video [id] and keeps the one [resolveIn] wants. */
-    private fun fetchStream(uri: String, id: String, wanted: AudioQuality, now: Long): ResolvedStream {
+    /**
+     * Whether [e], from opening a song's streams, may be the fault of the anonymous visitor. Not
+     * for the bot check: it falls on requests at random, on a new visitor as often as on this one,
+     * and this one may be a good one, not cut off after the first megabyte.
+     */
+    private fun blamesVisitor(e: Exception): Boolean =
+        worthAnotherWay(e) && generateSequence<Throwable>(e) { it.cause }.none { it is SignInConfirmNotBotException }
+
+    /** Asks YouTube for the streams of video [id] through NewPipe and keeps the one [resolveIn] wants. */
+    private fun fromNewPipe(uri: String, id: String, wanted: AudioQuality, now: Long): ResolvedStream {
         val live = LiveStreams.isLive(uri)
         val liveKey = "$id@live"
-        val key = "$id@$wanted"
         val info = service.getStreamExtractor("$WATCH_URL$id")
         http.streamsOnly { info.fetchPage() }
         val visitor = http.visitor
@@ -587,13 +639,45 @@ class YouTubeMusic(
         }
         if (live) throw LiveStreamEndedException(uri)
         val streams = info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl }
-        val audio = when (wanted) {
-            AudioQuality.High -> streams.maxByOrNull { it.averageBitrate }
-            AudioQuality.Normal -> streams.maxWithOrNull(compareBy<AudioStream>({ it.format == MediaFormat.M4A }, { it.averageBitrate }))
-            AudioQuality.DataSaver -> streams.minByOrNull { it.averageBitrate.takeIf { b -> b > 0 } ?: Int.MAX_VALUE }
-        } ?: error("youtube: no playable audio stream for $id")
+        val audio = choose("$id@$wanted", streams, wanted, { it.itag }, { it.averageBitrate }, { it.format == MediaFormat.M4A })
+            ?: error("youtube: no playable audio stream for $id")
 
-        val stream = ResolvedStream(audio.content, headersFor(audio.content))
+        return keep("$id@$wanted", ResolvedStream(audio.content, headersFor(audio.content)), now, visitor)
+    }
+
+    /** Like [fromNewPipe], as the other client. It gives no broadcasts and knows no visitor to keep. */
+    private fun fromOtherClient(id: String, wanted: AudioQuality, now: Long): ResolvedStream {
+        val streams = YouTubeOtherClient.audio(id, country)
+        val audio = choose("$id@$wanted", streams, wanted, { it.itag }, { it.bitrate }, { it.mp4 })
+            ?: error("youtube: the other client gave no audio")
+        val headers = mapOf("User-Agent" to YouTubeOtherClient.USER_AGENT)
+        return keep("$id@$wanted", ResolvedStream(audio.url, headers), now, visitor = null)
+    }
+
+    /**
+     * The one of [streams] to play under [key] in quality [wanted]: the itag given out before when
+     * it is offered ([itags]), otherwise the best for the quality. Null when there is none.
+     */
+    private fun <T> choose(
+        key: String,
+        streams: List<T>,
+        wanted: AudioQuality,
+        itag: (T) -> Int,
+        bitrate: (T) -> Int,
+        mp4: (T) -> Boolean,
+    ): T? {
+        val before = itags[key]
+        val chosen = streams.firstOrNull { itag(it) == before } ?: when (wanted) {
+            AudioQuality.High -> streams.maxByOrNull(bitrate)
+            AudioQuality.Normal -> streams.maxWithOrNull(compareBy<T> { mp4(it) }.thenBy { bitrate(it) })
+            AudioQuality.DataSaver -> streams.minByOrNull { bitrate(it).takeIf { b -> b > 0 } ?: Int.MAX_VALUE }
+        }
+        if (chosen != null) itags[key] = itag(chosen)
+        return chosen
+    }
+
+    /** Caches [stream] under [key] and hands it back. */
+    private fun keep(key: String, stream: ResolvedStream, now: Long, visitor: Any?): ResolvedStream {
         // Expired addresses go as new ones come, so the map holds only the songs of the last hours.
         resolved.values.removeIf { it.expiresAt <= now }
         resolved[key] = Cached(stream, now + STREAM_TTL_MS, visitor)
@@ -621,6 +705,8 @@ class YouTubeMusic(
         const val SKIPPED_PAGES = 3
         /** How many videos' chapters are kept in memory before they are all let go. */
         const val CHAPTERS_KEPT = 50
+        /** How many songs' itags are remembered, far more than a queue plays in a sitting. */
+        const val ITAGS_KEPT = 1000
     }
 
     /**
