@@ -20,6 +20,7 @@ import androidx.media3.session.MediaSession
 import app.hihu.music.LiveStreamEndedException
 import app.hihu.music.LiveStreamException
 import app.hihu.music.LiveStreams
+import app.hihu.music.StreamsRefusedException
 import app.hihu.state.EXTRA_LIVE
 import app.hihu.state.EXTRA_TROUBLE
 import app.hihu.state.Trouble
@@ -30,6 +31,9 @@ import app.hihu.state.TroubleLog
  * times with a growing wait, or once the phone is online again if it is offline. One song that
  * keeps failing gives way to the next; when that one fails too, with nothing played in between,
  * it is not the song, so the player stays on it, waits longer between tries and at last pauses.
+ * A [StreamsRefusedException] is not the song's fault from the start: it is stayed on at once, as
+ * the next song would fare no better. Such a refusal often passes on the next try, so those begin
+ * soon and grow to minutes apart.
  *
  * While a try waits, the phone is kept awake, as ExoPlayer lets go of its own wake lock on an
  * error. Controllers are told what goes on through the session extras ([EXTRA_TROUBLE]), and each
@@ -61,6 +65,12 @@ internal class Retrying(
 
     /** How many waits this song has used up. A try made ahead of its time gives its wait back. */
     private var turns = 0
+
+    /** The same for the waits after a refusal, counted apart, as they have a list of their own. */
+    private var refusals = 0
+
+    /** Whether the wait in [pending], or the last one, followed a refusal. */
+    private var waitsOnRefusal = false
 
     /** How many times this song has failed, and how many failures there were since something played. */
     private var tries = 0
@@ -127,10 +137,11 @@ internal class Retrying(
         ownMove = null
         if (own) return
         if (id == songId && reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
-        val troubled = trouble == Trouble.Retrying || trouble == Trouble.Waiting
+        val troubled = trouble == Trouble.Retrying || trouble == Trouble.Waiting || trouble == Trouble.Refused
         drop()
         songId = id
         turns = 0
+        refusals = 0
         tries = 0
         staying = false
         // Picked by hand, it is owed the same chances as the first song was.
@@ -152,10 +163,10 @@ internal class Retrying(
             // Paused, by anyone: no more tries and no wake lock. Played again, it starts afresh.
             drop()
             forget()
-            if (trouble != Trouble.Stopped) tell(Trouble.None)
+            if (!gaveUp()) tell(Trouble.None)
             return
         }
-        if (trouble == Trouble.Stopped) tell(Trouble.None)
+        if (gaveUp()) tell(Trouble.None)
         // Played again by something that only says play, like the volume coming back up.
         if (pending == null && waitingFor == null && player.playbackState == Player.STATE_IDLE &&
             player.playerError?.errorCode in NETWORK_ERRORS
@@ -168,7 +179,7 @@ internal class Retrying(
         if (playbackState != Player.STATE_BUFFERING && playbackState != Player.STATE_READY) return
         // Opened by someone else while a try waited, like a tap on play: it does not use up a turn,
         // so taps do not hurry the song out.
-        if (pending != null) turns = (turns - 1).coerceAtLeast(0)
+        if (pending != null) giveBackWait()
         drop()
     }
 
@@ -198,6 +209,7 @@ internal class Retrying(
         if (id != songId) {
             songId = id
             turns = 0
+            refusals = 0
             tries = 0
             staying = false
         }
@@ -227,12 +239,16 @@ internal class Retrying(
             tell(Trouble.Waiting)
             return
         }
+        if (generateSequence<Throwable>(error) { it.cause }.any { it is StreamsRefusedException }) {
+            waitOutRefusal(player, id, error)
+            return
+        }
         val waits = when (staying) {
             true -> LONG_WAITS
             false -> SHORT_WAITS
         }
         if (turns < waits.size) {
-            tryLater(waits[turns], id, error)
+            tryLater(waits[turns++], id, error)
             return
         }
         if (staying) {
@@ -260,7 +276,34 @@ internal class Retrying(
         // The next one failed as well, or there is none to go to.
         staying = true
         note("staying on this song", player)
-        tryLater(LONG_WAITS.first(), id, error)
+        tryLater(LONG_WAITS[turns++], id, error)
+    }
+
+    /**
+     * YouTube turns this network away, so the next song would likely fail as this one did: the
+     * song is stayed on, tried a few times, further apart each time, and at last the player pauses.
+     */
+    private fun waitOutRefusal(player: Player, id: String?, error: PlaybackException) {
+        if (refusals < REFUSED_WAITS.size) {
+            tryLater(REFUSED_WAITS[refusals++], id, error, refused = true)
+            return
+        }
+        Log.w(TAG, "playback: still refused, pausing")
+        note("still refused, gave up and paused", player)
+        // Told first, so the pause that follows is known to be this one.
+        tell(Trouble.RefusedStopped)
+        player.pause()
+    }
+
+    /** Whether tries were given up and controllers were told so, which a pause leaves standing. */
+    private fun gaveUp() = trouble == Trouble.Stopped || trouble == Trouble.RefusedStopped
+
+    /** Returns the wait a try made ahead of its time had used up. */
+    private fun giveBackWait() {
+        when (waitsOnRefusal) {
+            true -> refusals = (refusals - 1).coerceAtLeast(0)
+            false -> turns = (turns - 1).coerceAtLeast(0)
+        }
     }
 
     /**
@@ -278,9 +321,14 @@ internal class Retrying(
     }
 
     /** Waits [wait], the phone kept awake, then opens the song [id] again. */
-    private fun tryLater(wait: Long, id: String?, error: PlaybackException) {
-        Log.w(TAG, "playback: stream failed (${error.errorCodeName}), trying again in $wait ms")
-        turns++
+    private fun tryLater(wait: Long, id: String?, error: PlaybackException, refused: Boolean = false) {
+        val why = when (refused) {
+            true -> "streams refused"
+            false -> "stream failed"
+        }
+        Log.w(TAG, "playback: $why (${error.errorCodeName}), trying again in $wait ms")
+        waitsOnRefusal = refused
+        if (refused) note("refused, waiting ${wait / 1000} s")
         val run = Runnable {
             pending = null
             session()?.player?.let { retry(it, id) }
@@ -289,7 +337,13 @@ internal class Retrying(
         pending = run
         wake.acquire(wait + WAKE_MARGIN_MS)
         main.postDelayed(run, wait)
-        tell(Trouble.Retrying)
+        // A first refusal often passes on the next try, so it is not yet worth telling apart.
+        tell(
+            when (refused && refusals > 1) {
+                true -> Trouble.Refused
+                false -> Trouble.Retrying
+            },
+        )
     }
 
     /** Opens the failed song [id] again where it stopped, if it is still the one playing, failed and wanted. */
@@ -313,7 +367,7 @@ internal class Retrying(
         val run = pending ?: return
         if (!fresh) return
         main.removeCallbacks(run)
-        turns = (turns - 1).coerceAtLeast(0)
+        giveBackWait()
         run.run()
     }
 
@@ -328,6 +382,7 @@ internal class Retrying(
     /** Forgets how far the trouble had gone, so the next failure starts from the beginning. */
     private fun forget() {
         turns = 0
+        refusals = 0
         tries = 0
         skipped = false
         staying = false
@@ -438,6 +493,9 @@ internal class Retrying(
         /** The waits before a song is tried again, and after that before the one stayed on. */
         val SHORT_WAITS = longArrayOf(2_000L, 4_000L, 8_000L)
         val LONG_WAITS = longArrayOf(15_000L, 15_000L, 30_000L, 30_000L, 60_000L, 60_000L, 60_000L)
+
+        /** The waits while YouTube refuses the network, each try two requests to its player at most. */
+        val REFUSED_WAITS = longArrayOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L, 120_000L)
 
         /** How much longer than the wait the phone may be kept awake, should the try never run. */
         const val WAKE_MARGIN_MS = 5_000L

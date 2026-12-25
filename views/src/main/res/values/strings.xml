@@ -500,4 +500,5 @@
     <string name="trouble_retrying">Couldn\'t load the song. Trying again…</string>
     <string name="trouble_waiting">No internet. Waiting to go on…</string>
     <string name="trouble_stopped">Songs won\'t load right now. Tap play to try again.</string>
+    <string name="trouble_refused">YouTube is refusing this network. Try Wi-Fi or another network.</string>
 </resources>

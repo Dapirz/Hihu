@@ -475,4 +475,5 @@
     <string name="trouble_retrying">Lagunya gagal dimuat. Mencoba lagi…</string>
     <string name="trouble_waiting">Tidak ada internet. Menunggu tersambung…</string>
     <string name="trouble_stopped">Lagu sedang tidak bisa dimuat. Ketuk putar untuk mencoba lagi.</string>
+    <string name="trouble_refused">YouTube sedang menolak jaringan ini. Coba Wi-Fi atau jaringan lain.</string>
 </resources>

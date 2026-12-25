@@ -75,9 +75,10 @@ private const val LONG_TRACK_MS = 20 * 60_000L
 
 /**
  * What keeps songs from loading: nothing, a try that failed and is made again, no network to try
- * on, or tries given up with the player paused.
+ * on, or tries given up with the player paused. [Refused] is the provider turning the network away
+ * while a try waits, and [RefusedStopped] the same with tries given up.
  */
-enum class Trouble { None, Retrying, Waiting, Stopped }
+enum class Trouble { None, Retrying, Waiting, Stopped, Refused, RefusedStopped }
 
 /** In the session extras: the name of the [Trouble] the service is in. */
 const val EXTRA_TROUBLE = "hihu.trouble"
@@ -405,7 +406,9 @@ class Playback(
         if (!player.playWhenReady || player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) return false
         return when (player.playbackState) {
             Player.STATE_ENDED -> false
-            Player.STATE_IDLE -> troubleOf(player.sessionExtras).let { it == Trouble.Retrying || it == Trouble.Waiting }
+            Player.STATE_IDLE -> troubleOf(player.sessionExtras).let {
+                it == Trouble.Retrying || it == Trouble.Waiting || it == Trouble.Refused
+            }
             else -> true
         }
     }
