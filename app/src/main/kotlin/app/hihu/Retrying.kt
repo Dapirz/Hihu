@@ -35,6 +35,11 @@ import app.hihu.state.TroubleLog
  * the next song would fare no better. Such a refusal often passes on the next try, so those begin
  * soon and grow to minutes apart.
  *
+ * A song whose data is damaged or cannot be decoded is fetched anew and tried twice more, then
+ * passed over; a file gone from the phone is passed over at once. Songs are not passed over
+ * without end. Any other failure, like one of the audio output, is not the song's: it is stayed
+ * on for a few tries, then the player pauses.
+ *
  * While a try waits, the phone is kept awake, as ExoPlayer lets go of its own wake lock on an
  * error. Controllers are told what goes on through the session extras ([EXTRA_TROUBLE]), and each
  * failure is noted in [record] for a bug report.
@@ -45,6 +50,11 @@ internal class Retrying(
     context: Context,
     private val session: () -> MediaSession?,
     private val record: TroubleLog,
+    /**
+     * Has the song with this URI read from its source again at its next open, whatever was kept of
+     * it; false when it has no source to be fetched from.
+     */
+    private val fetchAnew: (uri: String) -> Boolean,
 ) : Player.Listener {
     private val main = Handler(Looper.getMainLooper())
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -69,8 +79,25 @@ internal class Retrying(
     /** The same for the waits after a refusal, counted apart, as they have a list of their own. */
     private var refusals = 0
 
-    /** Whether the wait in [pending], or the last one, followed a refusal. */
-    private var waitsOnRefusal = false
+    /** The tries this song has had for damaged data, and for a failure that is not the song's. */
+    private var damaged = 0
+    private var faults = 0
+
+    /** Which count of waits the one in [pending], or the last one, was taken from. */
+    private var waitsOn = Wait.Stream
+
+    /** How many songs were passed over, as damaged or gone, since one last played. */
+    private var passed = 0
+
+    /**
+     * Run once a song has played for a moment, which starts [damaged], [faults] and [passed] afresh.
+     * Not at once: an audio output about to fail counts as playing for an instant, every try.
+     */
+    private val settled = Runnable {
+        damaged = 0
+        faults = 0
+        passed = 0
+    }
 
     /** How many times this song has failed, and how many failures there were since something played. */
     private var tries = 0
@@ -116,6 +143,7 @@ internal class Retrying(
     /** Lets go of the wait, the wake lock and the network; for the service ending. */
     fun release() {
         drop()
+        main.removeCallbacks(settled)
         runCatching { connectivity.unregisterNetworkCallback(network) }
     }
 
@@ -123,8 +151,9 @@ internal class Retrying(
     fun newQueue() {
         drop()
         forget()
+        newSong(null)
         failures = 0
-        songId = null
+        passed = 0
         ownMove = null
         tell(Trouble.None)
     }
@@ -139,15 +168,12 @@ internal class Retrying(
         if (id == songId && reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
         val troubled = trouble == Trouble.Retrying || trouble == Trouble.Waiting || trouble == Trouble.Refused
         drop()
-        songId = id
-        turns = 0
-        refusals = 0
-        tries = 0
-        staying = false
+        newSong(id)
         // Picked by hand, it is owed the same chances as the first song was.
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
             skipped = false
             failures = 0
+            passed = 0
         }
         tell(Trouble.None)
         val player = session()?.player ?: return
@@ -163,14 +189,17 @@ internal class Retrying(
             // Paused, by anyone: no more tries and no wake lock. Played again, it starts afresh.
             drop()
             forget()
+            damaged = 0
+            faults = 0
             if (!gaveUp()) tell(Trouble.None)
             return
         }
-        if (gaveUp()) tell(Trouble.None)
-        // Played again by something that only says play, like the volume coming back up.
-        if (pending == null && waitingFor == null && player.playbackState == Player.STATE_IDLE &&
-            player.playerError?.errorCode in NETWORK_ERRORS
-        ) {
+        if (gaveUp()) {
+            passed = 0
+            tell(Trouble.None)
+        }
+        // Played again by something that only says play, like a notification after giving up.
+        if (pending == null && waitingFor == null && player.playbackState == Player.STATE_IDLE && player.playerError != null) {
             player.prepare()
         }
     }
@@ -184,7 +213,9 @@ internal class Retrying(
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
+        main.removeCallbacks(settled)
         if (!isPlaying) return
+        main.postDelayed(settled, SETTLED_MS)
         if (failures > 0) note("playing again after $failures failed tries")
         drop()
         forget()
@@ -206,13 +237,7 @@ internal class Retrying(
         if (liveEnded(player, error)) return
         drop()
         val id = player.currentMediaItem?.mediaId
-        if (id != songId) {
-            songId = id
-            turns = 0
-            refusals = 0
-            tries = 0
-            staying = false
-        }
+        if (id != songId) newSong(id)
         tries++
         failures++
         val attempt = when (tries) {
@@ -220,15 +245,63 @@ internal class Retrying(
             else -> "retry ${tries - 1}"
         }
         note("$attempt failed: ${describe(error)}", player)
-        // A file gone from the phone will not come back by trying again: the next song plays.
-        if (error.errorCode in MISSING_ERRORS) {
-            Log.w(TAG, "playback: a file cannot be opened (${error.errorCodeName}), playing the next")
+        val code = error.errorCode
+        when (code) {
+            in MISSING_ERRORS -> onMissing(player, error)
+            in DAMAGED_ERRORS -> onDamaged(player, id, error)
+            in NETWORK_ERRORS -> onNetworkFailure(player, id, error)
+            else -> onFault(player, id, error)
+        }
+    }
+
+    /** A file gone from the phone will not come back by trying again: the next song plays. */
+    private fun onMissing(player: Player, error: PlaybackException) {
+        Log.w(TAG, "playback: a file cannot be opened (${error.errorCodeName})")
+        // As many as the queue holds, and none played: with repeat on, it would go round for ever.
+        passOver(player, limit = player.mediaItemCount, why = "passed over, the file cannot be opened")
+    }
+
+    /**
+     * The song's data is wrong, or cannot be decoded: a copy kept of it may be at fault, so it is
+     * fetched anew and tried again, and when that does not help either, passed over.
+     */
+    private fun onDamaged(player: Player, id: String?, error: PlaybackException) {
+        // Asked even while paused, so playing it later reads it anew.
+        val anew = player.currentMediaItem?.localConfiguration?.uri?.toString()?.let(fetchAnew) == true
+        if (anew) note("fetching the song anew", player)
+        if (!player.playWhenReady) {
             tell(Trouble.None)
-            giveUp(player)
             return
         }
-        // Not something the network gets over, or nobody is waiting for it: left as it is.
-        if (error.errorCode !in NETWORK_ERRORS || !player.playWhenReady) {
+        if (anew && damaged < DAMAGED_TRIES) {
+            tryLater(SHORT_WAITS[damaged++], id, error, Wait.Damaged)
+            return
+        }
+        Log.w(TAG, "playback: a song cannot be played (${error.errorCodeName})")
+        passOver(player, limit = MOST_DAMAGED_PASSED, why = "passed over, the song is damaged")
+    }
+
+    /**
+     * A failure of the phone or the player rather than the song, like the audio output's: the song
+     * is tried a few times more, and then the player pauses. The next song would fare no better.
+     */
+    private fun onFault(player: Player, id: String?, error: PlaybackException) {
+        if (!player.playWhenReady) {
+            tell(Trouble.None)
+            return
+        }
+        if (faults < SHORT_WAITS.size) {
+            tryLater(SHORT_WAITS[faults++], id, error, Wait.Fault)
+            return
+        }
+        Log.w(TAG, "playback: playing keeps failing (${error.errorCodeName}), pausing")
+        stop(player)
+    }
+
+    /** A stream that failed on the network: tried again, waited for, or at last given up. */
+    private fun onNetworkFailure(player: Player, id: String?, error: PlaybackException) {
+        // Nobody is waiting for it: left as it is.
+        if (!player.playWhenReady) {
             tell(Trouble.None)
             return
         }
@@ -248,15 +321,12 @@ internal class Retrying(
             false -> SHORT_WAITS
         }
         if (turns < waits.size) {
-            tryLater(waits[turns++], id, error)
+            tryLater(waits[turns++], id, error, Wait.Stream)
             return
         }
         if (staying) {
             Log.w(TAG, "playback: songs keep failing (${error.errorCodeName}), pausing")
-            note("gave up and paused", player)
-            // Told first, so the pause that follows is known to be this one.
-            tell(Trouble.Stopped)
-            player.pause()
+            stop(player)
             return
         }
         turns = 0
@@ -266,17 +336,61 @@ internal class Retrying(
             Log.w(TAG, "playback: a song kept failing (${error.errorCodeName}), playing the next")
             note("skipped to the next song", player)
             skipped = true
-            tries = 0
-            songId = player.getMediaItemAt(next).mediaId
-            ownMove = songId
-            tell(Trouble.Retrying)
-            giveUp(player)
+            moveOn(player, next, Trouble.Retrying)
             return
         }
         // The next one failed as well, or there is none to go to.
         staying = true
         note("staying on this song", player)
-        tryLater(LONG_WAITS[turns++], id, error)
+        tryLater(LONG_WAITS[turns++], id, error, Wait.Stream)
+    }
+
+    /**
+     * Leaves a song that will not play for the next one. Once [limit] songs were left in a row
+     * with nothing played, or with no other song to go to, the player pauses instead.
+     */
+    private fun passOver(player: Player, limit: Int, why: String) {
+        val next = player.nextMediaItemIndex
+        val another = player.hasNextMediaItem() && next != player.currentMediaItemIndex
+        if (!another || passed >= limit) {
+            stop(player)
+            return
+        }
+        passed++
+        note(why, player)
+        moveOn(player, next, Trouble.None)
+    }
+
+    /** Opens the song at [next], which counts as this class's own move, telling controllers [now]. */
+    private fun moveOn(player: Player, next: Int, now: Trouble) {
+        val id = player.getMediaItemAt(next).mediaId
+        newSong(id)
+        ownMove = id
+        tell(now)
+        player.seekToNextMediaItem()
+        player.prepare()
+    }
+
+    /**
+     * Gives up and pauses, saying so, so the notification can be dismissed and closing Hihu stops
+     * the service.
+     */
+    private fun stop(player: Player) {
+        note("gave up and paused", player)
+        // Told first, so the pause that follows is known to be this one.
+        tell(Trouble.Stopped)
+        player.pause()
+    }
+
+    /** Starts the counts that are kept per song, for [id]. */
+    private fun newSong(id: String?) {
+        songId = id
+        turns = 0
+        refusals = 0
+        tries = 0
+        damaged = 0
+        faults = 0
+        staying = false
     }
 
     /**
@@ -285,7 +399,7 @@ internal class Retrying(
      */
     private fun waitOutRefusal(player: Player, id: String?, error: PlaybackException) {
         if (refusals < REFUSED_WAITS.size) {
-            tryLater(REFUSED_WAITS[refusals++], id, error, refused = true)
+            tryLater(REFUSED_WAITS[refusals++], id, error, Wait.Refusal)
             return
         }
         Log.w(TAG, "playback: still refused, pausing")
@@ -300,34 +414,25 @@ internal class Retrying(
 
     /** Returns the wait a try made ahead of its time had used up. */
     private fun giveBackWait() {
-        when (waitsOnRefusal) {
-            true -> refusals = (refusals - 1).coerceAtLeast(0)
-            false -> turns = (turns - 1).coerceAtLeast(0)
-        }
-    }
-
-    /**
-     * Leaves a song that will not play: the next one plays, or, at the end of the queue, the
-     * player pauses, so the notification can be dismissed and closing Hihu stops the service.
-     */
-    private fun giveUp(player: Player) {
-        when (player.hasNextMediaItem()) {
-            true -> {
-                player.seekToNextMediaItem()
-                player.prepare()
-            }
-            false -> player.pause()
+        when (waitsOn) {
+            Wait.Stream -> turns = (turns - 1).coerceAtLeast(0)
+            Wait.Refusal -> refusals = (refusals - 1).coerceAtLeast(0)
+            Wait.Damaged -> damaged = (damaged - 1).coerceAtLeast(0)
+            Wait.Fault -> faults = (faults - 1).coerceAtLeast(0)
         }
     }
 
     /** Waits [wait], the phone kept awake, then opens the song [id] again. */
-    private fun tryLater(wait: Long, id: String?, error: PlaybackException, refused: Boolean = false) {
-        val why = when (refused) {
-            true -> "streams refused"
-            false -> "stream failed"
+    private fun tryLater(wait: Long, id: String?, error: PlaybackException, kind: Wait) {
+        val why = when (kind) {
+            Wait.Stream -> "stream failed"
+            Wait.Refusal -> "streams refused"
+            Wait.Damaged -> "the song's data is damaged"
+            Wait.Fault -> "playing failed"
         }
         Log.w(TAG, "playback: $why (${error.errorCodeName}), trying again in $wait ms")
-        waitsOnRefusal = refused
+        waitsOn = kind
+        val refused = kind == Wait.Refusal
         if (refused) note("refused, waiting ${wait / 1000} s")
         val run = Runnable {
             pending = null
@@ -486,6 +591,9 @@ internal class Retrying(
         return "${error.errorCodeName}; $causes"
     }
 
+    /** What a wait follows, each with its own count of them. */
+    private enum class Wait { Stream, Refusal, Damaged, Fault }
+
     private companion object {
         const val TAG = "Hihu"
         const val WAKE_TAG = "Hihu:retry"
@@ -496,6 +604,13 @@ internal class Retrying(
 
         /** The waits while YouTube refuses the network, each try two requests to its player at most. */
         val REFUSED_WAITS = longArrayOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L, 120_000L)
+
+        /** How often a damaged song is fetched anew and tried, and how many in a row are passed over. */
+        const val DAMAGED_TRIES = 2
+        const val MOST_DAMAGED_PASSED = 3
+
+        /** How long a song has to play to count as playing again. */
+        const val SETTLED_MS = 3_000L
 
         /** How much longer than the wait the phone may be kept awake, should the try never run. */
         const val WAKE_MARGIN_MS = 5_000L
@@ -508,6 +623,21 @@ internal class Retrying(
         val MISSING_ERRORS = setOf(
             PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
             PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
+        )
+
+        /** Failures of this song's data: wrong, cut off, or nothing the phone can decode. */
+        val DAMAGED_ERRORS = setOf(
+            PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+            PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE,
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+            PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+            PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
         )
 
         /** Failures the network may get over: a dropped or slow connection, or a refused URL. */

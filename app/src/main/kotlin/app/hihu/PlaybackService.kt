@@ -171,7 +171,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
         val app = application as HihuApplication
-        retrying = Retrying(this, { session }, app.troubleLog).also { following += it }
+        retrying = Retrying(this, { session }, app.troubleLog, app.offline::fetchAnew).also { following += it }
         following += object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 // Skipped while paused, from the notification or a car: state.Playback has let go by

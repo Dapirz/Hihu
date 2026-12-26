@@ -19,6 +19,7 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import androidx.media3.common.C
@@ -74,6 +75,12 @@ class Offline(
     /** The kept songs opened in this run. One kept in part from an earlier run is fetched again whole. */
     private val openedThisRun: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** The songs whose kept copies and stream are to be let go at their next open ([fetchAnew]). */
+    private val toFetchAnew: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Downloaded songs that would not play, streamed instead while online, for the rest of the run. */
+    private val distrusted: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** What the player streams from, in the streaming quality. */
     private val upstream: DataSource.Factory = upstream { resolver, uri -> resolver.resolve(uri) }
 
@@ -126,7 +133,10 @@ class Offline(
         }
 
         override fun open(dataSpec: DataSpec): Long {
-            val source = when (isDownloaded(dataSpec.key ?: dataSpec.uri.toString())) {
+            val key = dataSpec.key ?: dataSpec.uri.toString()
+            // Here, on the loading thread, once the load that failed is over and writes no more.
+            if (toFetchAnew.remove(key)) letGo(key)
+            val source = when (isDownloaded(key) && !(online && key in distrusted)) {
                 true -> downloaded
                 false -> other
             }
@@ -152,6 +162,36 @@ class Offline(
     private fun isDownloaded(key: String): Boolean {
         val length = ContentMetadata.getContentLength(cache.getContentMetadata(key))
         return length != C.LENGTH_UNSET.toLong() && cache.isCached(key, 0, length)
+    }
+
+    /**
+     * Has the song at [uri] read from its source again at its next open, after what was read of
+     * it would not play: its copies kept from streaming and its stream URL are let go then, and a
+     * download of it is passed by, not deleted, while online. False when there is no source to
+     * fetch it from: not a provider's song, or a downloaded one while offline. On the main thread.
+     */
+    fun fetchAnew(uri: String): Boolean {
+        if (Uri.parse(uri).scheme !in schemes) return false
+        if (isDownloaded(uri)) {
+            if (!online) return false
+            distrusted += uri
+        }
+        toFetchAnew += uri
+        return true
+    }
+
+    /** Lets go of the stream URL of [uri] and of every copy of it kept from streaming. */
+    private fun letGo(uri: String) {
+        schemes[Uri.parse(uri).scheme]?.invalidate(uri)
+        streamed.keys.filter { it.startsWith("$uri@") }.forEach { key ->
+            streamed.removeResource(key)
+            // Still listed when something writes to it, or it has a length and no data: the old
+            // length must not be read for the new stream.
+            if (key in streamed.keys) {
+                val forgetLength = ContentMetadataMutations().remove(ContentMetadata.KEY_CONTENT_LENGTH)
+                runCatching { streamed.applyContentMetadataMutations(key, forgetLength) }
+            }
+        }
     }
 
     /**
