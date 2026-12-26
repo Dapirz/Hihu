@@ -107,10 +107,17 @@ views → ui, router
 - A song that will not load is `app/Retrying`'s: tried again after 2, 4 and 8 s with the phone kept
   awake, or once the network is back; one bad song is skipped, but when the next fails too with
   nothing played in between, it is stayed on with waits up to a minute, about 5 minutes in all, then
-  paused. A `StreamsRefusedException` is not the song's fault and the next would fail too: it is
-  stayed on, tried after 5, 10, 20, 40, 60 and 120 s, then paused, with no skip. What goes on
+  paused. Damaged or undecodable data (`DAMAGED_ERRORS`) has the song fetched anew
+  (`Offline.fetchAnew`: kept copies and stream URL let go, a download passed by while online) and
+  tried twice, then passed over, 3 songs in a row at most. A missing file is passed over at once;
+  any other failure is stayed on for three tries, then paused. A `StreamsRefusedException` is not
+  the song's fault and the next would fail too: it is stayed on, tried after 5, 10, 20, 40, 60 and
+  120 s, then paused, with no skip. What goes on
   reaches `state.Playback` in the session extras (`Trouble`), which the players show in place of
   the artist.
+- A stream URL refused (403) while a song opens is asked for anew and opened again at once, in
+  `RefreshingDataSource`. Left to ExoPlayer's own retry (Media3 1.11), an open that fails after a
+  jump to the middle is tried again from the old place, and the sound song reads as damaged.
 - `music/youtube` is the only module that knows NewPipeExtractor. Its R8 rules live in
   `app/proguard-rules.pro`; a release build that cannot search usually means a missing keep rule.
 
