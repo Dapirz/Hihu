@@ -36,48 +36,39 @@ import app.hihu.state.BackupState
 import app.hihu.state.BackupTask
 import app.hihu.ui.HihuTheme
 import app.hihu.views.R
-import java.time.LocalDate
 
-/** Opens the phone's file picker, to [save] a backup or to pick one to [restore]. */
+/** What the Settings card does: [save] a backup at once, or open the phone's file picker for one to [restore]. */
 class BackupPickers(val save: () -> Unit, val restore: () -> Unit)
 
 /**
- * Everything of backing up that must outlive the Settings screen: the pickers it hands to
- * [content], so a file chosen after Android ended Hihu meanwhile still arrives, and the dialogs
+ * Everything of backing up that must outlive the Settings screen: the picker behind what it hands
+ * to [content], so a file chosen after Android ended Hihu meanwhile still arrives, and the dialogs
  * for progress and results, the one after a restore above all, since only it starts Hihu again.
  */
 @Composable
 fun BackupHost(backup: Backup, content: @Composable (BackupPickers) -> Unit) {
     val state by backup.state.collectAsStateWithLifecycle()
     var noPicker by rememberSaveable { mutableStateOf(false) }
-    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        uri?.let(backup::save)
-    }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(backup::read) }
 
     // A phone can come without any app that picks files.
-    fun pick(launch: () -> Unit) {
+    fun pick() {
         try {
-            launch()
+            // Drive and others do not always call a .json file JSON, so any file can be picked.
+            open.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*"))
         } catch (e: ActivityNotFoundException) {
             noPicker = true
         }
     }
 
-    content(
-        BackupPickers(
-            save = { pick { create.launch("hihu-backup-${LocalDate.now()}.json") } },
-            // Drive and others do not always call a .json file JSON, so any file can be picked.
-            restore = { pick { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) } },
-        ),
-    )
+    content(BackupPickers(save = backup::save, restore = ::pick))
     if (noPicker) {
         MessageDialog(R.string.backup_failed_title, stringResource(R.string.backup_no_picker)) { noPicker = false }
     }
     BackupDialog(backup, state)
 }
 
-/** The Settings card that saves what Hihu keeps to a file the user picks, and brings it back. */
+/** The Settings card that saves what Hihu keeps to a file, and brings it back. */
 @Composable
 internal fun BackupSection(pickers: BackupPickers) {
     val m = HihuTheme.metrics
@@ -99,7 +90,7 @@ private fun BackupDialog(backup: Backup, state: BackupState) {
     when (state) {
         BackupState.Idle -> Unit
         is BackupState.Working -> WorkingDialog(state.task, onCancel = backup::reset)
-        is BackupState.Saved -> MessageDialog(R.string.backup_saved_title, countsText(state.counts), backup::reset)
+        is BackupState.Saved -> SavedDialog(state, onDismiss = backup::reset)
         is BackupState.Ready -> ReadyDialog(backup, state)
         is BackupState.Restored -> RestoredDialog(state, onRestart = backup::restart)
         is BackupState.Failed -> MessageDialog(R.string.backup_failed_title, stringResource(failureText(state.reason)), backup::reset)
@@ -127,6 +118,23 @@ private fun WorkingDialog(task: BackupTask, onCancel: () -> Unit) {
         confirmButton = {
             if (task == BackupTask.Reading) TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
         },
+    )
+}
+
+/** What was saved, and where the file is. */
+@Composable
+private fun SavedDialog(state: BackupState.Saved, onDismiss: () -> Unit) {
+    val m = HihuTheme.metrics
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.backup_saved_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(m.gapMd)) {
+                Text(countsText(state.counts))
+                Text(stringResource(R.string.backup_saved_in, state.path))
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
     )
 }
 

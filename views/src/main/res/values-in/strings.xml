@@ -411,13 +411,14 @@
     <string name="top_empty">Lagu yang paling sering kamu dengar dalam 90 hari terakhir muncul di sini.</string>
 
     <string name="backup_title">Cadangan</string>
-    <string name="backup_about">File cadangan berisi playlist, favorit, riwayat, statistik dengerin, lagu dan artis yang disembunyikan, timing lirik, pencarian, dan pengaturan. Download dan akun YouTube Music tidak ikut.</string>
+    <string name="backup_about">File cadangan berisi playlist, favorit, riwayat, statistik dengerin, lagu dan artis yang disembunyikan, timing lirik, pencarian, dan pengaturan. Filenya disimpan di Download/Hihu. Download dan akun YouTube Music tidak ikut.</string>
     <string name="backup_save">Cadangkan</string>
     <string name="backup_restore">Pulihkan</string>
     <string name="backup_saving">Mencadangkan…</string>
     <string name="backup_reading">Membaca file…</string>
     <string name="backup_restoring">Memulihkan…</string>
     <string name="backup_saved_title">Cadangan tersimpan</string>
+    <string name="backup_saved_in">Tersimpan di %1$s</string>
     <string name="backup_ready_title">Pulihkan cadangan ini?</string>
     <string name="backup_made_at">Dibuat %1$s</string>
     <string name="backup_ready_note">Yang sekarang ada di Hihu tetap ada. Pengaturan diganti dengan yang di file. Setelah itu Hihu mulai ulang dan musik berhenti.</string>
@@ -427,7 +428,7 @@
     <string name="backup_settings_lost">Pengaturannya gagal disimpan. Yang lain sudah kembali.</string>
     <string name="backup_restart">Mulai ulang Hihu</string>
     <string name="backup_failed_title">Gagal</string>
-    <string name="backup_cannot_write">Cadangan tidak bisa disimpan di situ. Coba tempat lain.</string>
+    <string name="backup_cannot_write">Cadangan gagal disimpan. Pastikan penyimpanan HP masih cukup, lalu coba lagi.</string>
     <string name="backup_cannot_read">File tidak bisa dibuka atau dibaca. Kalau filenya di cloud, periksa koneksi lalu coba lagi.</string>
     <string name="backup_not_backup">Ini bukan cadangan Hihu, atau filenya rusak.</string>
     <string name="backup_newer">Cadangan ini dibuat Hihu yang lebih baru. Perbarui Hihu dulu, baru pulihkan.</string>

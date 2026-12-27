@@ -17,8 +17,8 @@ app/            composition root: Application, MainActivity, PlaybackService (Ex
 views/          screens/, shells/ (HihuRoot), chrome/ (mini player), shared/ (Artwork, SongList, Message)
 state/          app-wide state holders and all async work: Playback, Library, Search, Collections, Pager,
                 SearchHistory, PlaylistImport, LinkOpener (YouTube links tapped or shared in other apps),
-                Backup (what Hihu keeps, in one JSON file that is merged back), Updates (a newer release on
-                GitHub, asked once a day; it only tells), Home, RecentSources (the albums and playlists played from lately), Explore,
+                Backup (what Hihu keeps, in one JSON file saved in Download/Hihu that is merged back),
+                Updates (a newer release on GitHub, asked once a day; it only tells), Home, RecentSources (the albums and playlists played from lately), Explore,
                 Moods, Radio, SongLyrics (with LyricsLatin, lyrics in Latin letters through
                 Android's ICU, offline, and JapaneseReadings, Japanese read with Kuromoji, whose 13 MB
                 IPADIC jar is left out of the APK and fetched once from Maven Central, checked by

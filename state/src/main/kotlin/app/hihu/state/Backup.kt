@@ -7,7 +7,8 @@ import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Build
-import android.provider.DocumentsContract
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.JsonWriter
@@ -20,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +32,7 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.PushbackReader
+import java.time.LocalDate
 import kotlin.math.abs
 
 /** How much a backup holds. */
@@ -43,7 +46,7 @@ enum class BackupTask { Saving, Reading, Restoring }
 
 /** Why backing up or restoring stopped. */
 enum class BackupFailure {
-    /** The backup could not be written where the user chose. */
+    /** The backup could not be written to Download/Hihu. */
     CannotWrite,
 
     /** The chosen file could not be opened or read to the end. */
@@ -68,7 +71,8 @@ sealed interface BackupState {
 
     data class Working(val task: BackupTask) : BackupState
 
-    data class Saved(val counts: BackupCounts) : BackupState
+    /** Written; [path] says where the file is, like "Download/Hihu/hihu-backup-2026-12-27.json". */
+    data class Saved(val counts: BackupCounts, val path: String) : BackupState
 
     /** A file is read and waits for [Backup.restore]. */
     data class Ready(val preview: BackupPreview) : BackupState
@@ -83,7 +87,7 @@ sealed interface BackupState {
 }
 
 /**
- * Writes what Hihu keeps for the user into one JSON file of their choosing, and reads it back, as
+ * Writes what Hihu keeps for the user into one JSON file in Download/Hihu, and reads one back, as
  * Android's own backup leaves the database out. Downloads, the queue, saved lyrics and the account
  * are not in it. Restoring only adds: nothing in Hihu is deleted, but settings take the file's
  * values. The other state holders keep their old lists afterwards, so Hihu must [restart].
@@ -115,25 +119,20 @@ class Backup(
         false -> Manifest.permission.READ_EXTERNAL_STORAGE
     }
 
-    /** Writes a backup to the document at [uri]; a document only half written is deleted. */
-    fun save(uri: Uri) {
+    /** Writes a backup into the phone's shared Download/Hihu folder, as a new file each time. */
+    fun save() {
         if (busy()) return
         start(BackupTask.Saving)
         job = scope.launch {
-            var opened = false
             _state.value = try {
                 val data = gather()
-                withContext(Dispatchers.IO) { write(uri, data, onOpened = { opened = true }) }
-                BackupState.Saved(data.counts())
+                val path = withContext(Dispatchers.IO) { writeToDownloads(data) }
+                BackupState.Saved(data.counts(), path)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // The kind of error only: its message can hold the file's address.
                 Log.w(TAG, "backup: cannot write the file (${e.javaClass.simpleName})")
-                // A document never opened may be an older backup picked to be replaced; it stays, unless empty.
-                withContext(Dispatchers.IO) {
-                    if (opened || isEmpty(uri)) runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
-                }
                 BackupState.Failed(BackupFailure.CannotWrite)
             }
         }
@@ -279,15 +278,40 @@ class Backup(
         }
     }
 
-    private fun isEmpty(uri: Uri): Boolean =
-        runCatching { context.contentResolver.openInputStream(uri)?.use { it.read() == -1 } }.getOrNull() == true
-
-    /** Writes [data] to the document at [uri], calling [onOpened] once what it held before is gone. */
-    private fun write(uri: Uri, data: BackupData, onOpened: () -> Unit) {
-        val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("backup: no stream")
-        onOpened()
-        // Closing the writer writes what is still buffered, so a full disk fails here too.
-        output.use { JsonWriter(it.writer(Charsets.UTF_8).buffered()).use { json -> json.write(data) } }
+    /**
+     * Writes [data] as a new file in Download/Hihu and returns where it is, under the name Android
+     * gave it: a name already taken gets a number, so an earlier backup stays. The file stays hidden
+     * from other apps until it is whole, and is deleted if it does not get that far.
+     */
+    private fun CoroutineScope.writeToDownloads(data: BackupData): String {
+        val resolver = context.contentResolver
+        val folder = "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER"
+        val name = "hihu-backup-${LocalDate.now()}.json"
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val uri = resolver.insert(collection, values) ?: throw IOException("backup: no file")
+        try {
+            val output = resolver.openOutputStream(uri, "wt") ?: throw IOException("backup: no stream")
+            // Closing the writer writes what is still buffered, so a full disk fails here too.
+            output.use { JsonWriter(it.writer(Charsets.UTF_8).buffered()).use { json -> json.write(data) } }
+            ensureActive()
+            val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            if (resolver.update(uri, done, null, null) == 0) throw IOException("backup: file not published")
+        } catch (e: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
+        }
+        // The backup is saved by now, so a name that cannot be read back is no failure.
+        val saved = runCatching {
+            resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull()
+        return "$folder/${saved ?: name}"
     }
 
     private fun JsonWriter.write(data: BackupData) {
@@ -550,6 +574,9 @@ class Backup(
 
     private companion object {
         const val TAG = "Hihu"
+
+        /** The folder in the phone's Download folder that backups are saved in. */
+        const val FOLDER = "Hihu"
 
         /** How far apart two lengths of the same file may be read. */
         const val LENGTH_SLACK_MS = 2_000L

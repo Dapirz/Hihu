@@ -179,8 +179,8 @@ versions. Nothing about you or your phone is sent, though GitHub sees your IP ad
 website does. "Tell me about new versions" in Settings turns it off.
 Importing a Spotify playlist opens its public page on open.spotify.com, with no account, and
 looks for each song on YouTube Music.
-A backup is a readable file with your playlists, history and searches in it, saved only where you
-choose. The YouTube Music session is never part of it.
+A backup is a readable file with your playlists, history and searches in it, saved in your
+phone's Download/Hihu folder and nowhere else. The YouTube Music session is never part of it.
 
 ## Install
 
