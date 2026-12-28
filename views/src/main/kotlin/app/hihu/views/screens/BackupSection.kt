@@ -1,6 +1,7 @@
 package app.hihu.views.screens
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.pm.PackageManager
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,8 +38,11 @@ import app.hihu.state.BackupTask
 import app.hihu.ui.HihuTheme
 import app.hihu.views.R
 
-/** What the Settings card does: [save] a backup at once, or open the phone's file picker for one to [restore]. */
-class BackupPickers(val save: () -> Unit, val restore: () -> Unit)
+/**
+ * What the Settings card does: [save] a backup at once, open the phone's file picker for one to
+ * [restore], and show and set the weekly backup of [backup].
+ */
+class BackupPickers(val backup: Backup, val save: () -> Unit, val restore: () -> Unit)
 
 /**
  * Everything of backing up that must outlive the Settings screen: the picker behind what it hands
@@ -61,14 +65,14 @@ fun BackupHost(backup: Backup, content: @Composable (BackupPickers) -> Unit) {
         }
     }
 
-    content(BackupPickers(save = backup::save, restore = ::pick))
+    content(BackupPickers(backup, save = backup::save, restore = ::pick))
     if (noPicker) {
         MessageDialog(R.string.backup_failed_title, stringResource(R.string.backup_no_picker)) { noPicker = false }
     }
     BackupDialog(backup, state)
 }
 
-/** The Settings card that saves what Hihu keeps to a file, and brings it back. */
+/** The Settings card that saves what Hihu keeps to a file, by hand or weekly, and brings it back. */
 @Composable
 internal fun BackupSection(pickers: BackupPickers) {
     val m = HihuTheme.metrics
@@ -78,11 +82,59 @@ internal fun BackupSection(pickers: BackupPickers) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = m.gapLg, vertical = m.gapSm),
     )
+    AutomaticChoice(pickers.backup)
     Row(Modifier.padding(horizontal = m.gapMd)) {
         TextButton(onClick = pickers.save) { Text(stringResource(R.string.backup_save)) }
         TextButton(onClick = pickers.restore) { Text(stringResource(R.string.backup_restore)) }
     }
 }
+
+/** Manual or automatic backups and, with automatic, how the last one went. */
+@Composable
+private fun AutomaticChoice(backup: Backup) {
+    val m = HihuTheme.metrics
+    val context = LocalContext.current
+    val automatic by backup.automatic.collectAsStateWithLifecycle()
+
+    SubHeading(R.string.backup_when)
+    Choices(
+        options = listOf(false, true),
+        selected = automatic.on,
+        label = {
+            when (it) {
+                true -> R.string.backup_automatic
+                false -> R.string.backup_manual
+            }
+        },
+        detail = {
+            when (it) {
+                true -> R.string.backup_automatic_detail
+                false -> R.string.backup_manual_detail
+            }
+        },
+        onSelect = backup::setAutomatic,
+    )
+    if (!automatic.on) return
+    val result = when {
+        automatic.failed -> stringResource(R.string.backup_last_failed)
+        else -> automatic.lastAt?.let { stringResource(R.string.backup_last_automatic, dateText(context, it)) }
+    }
+    result?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = m.gapLg, vertical = m.gapXs),
+        )
+    }
+}
+
+/** [millis] since 1970 as a date and time, the way the phone's language writes them. */
+private fun dateText(context: Context, millis: Long): String = DateUtils.formatDateTime(
+    context,
+    millis,
+    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME,
+)
 
 /** The dialog for where [backup] is, if it needs one. */
 @Composable
@@ -150,11 +202,7 @@ private fun ReadyDialog(backup: Backup, state: BackupState.Ready) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { backup.restore() }
     val ask = preview.localSongs > 0 &&
         context.checkSelfPermission(backup.audioPermission) != PackageManager.PERMISSION_GRANTED
-    val madeAt = DateUtils.formatDateTime(
-        context,
-        preview.madeAt,
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME,
-    )
+    val madeAt = dateText(context, preview.madeAt)
     AlertDialog(
         onDismissRequest = backup::reset,
         title = { Text(stringResource(R.string.backup_ready_title)) },

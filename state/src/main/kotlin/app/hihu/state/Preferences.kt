@@ -349,6 +349,20 @@ class Preferences(context: Context) {
         prefs.edit().putBoolean(KEY_CHECK_UPDATES, value).apply()
     }
 
+    /** Saving a backup by itself once a week, as Hihu comes on screen. Off by default. */
+    private val _autoBackup = MutableStateFlow(prefs.getBoolean(KEY_AUTO_BACKUP, false))
+    val autoBackup: StateFlow<Boolean> = _autoBackup.asStateFlow()
+
+    fun setAutoBackup(value: Boolean) {
+        _autoBackup.value = value
+        prefs.edit().putBoolean(KEY_AUTO_BACKUP, value).apply()
+    }
+
+    /** When the last automatic backup was saved on this phone, in milliseconds since 1970; 0 before the first. */
+    var autoBackupAt: Long
+        get() = prefs.getLong(KEY_AUTO_BACKUP_AT, 0)
+        set(value) = prefs.edit().putLong(KEY_AUTO_BACKUP_AT, value).apply()
+
     /** When GitHub was last asked for a newer version, in milliseconds since 1970; 0 before the first time. */
     var updatesCheckedAt: Long
         get() = prefs.getLong(KEY_UPDATES_CHECKED_AT, 0)
@@ -367,7 +381,8 @@ class Preferences(context: Context) {
     /**
      * The settings a backup carries, by key: all but what belongs to this phone or this moment, as
      * the playlists kept downloaded (told apart by ids the backup handles itself), the downloads
-     * waiting, the equalizer of each output (its key can hold a device's address) and the update check.
+     * waiting, the equalizer of each output (its key can hold a device's address), the update check
+     * and when the last automatic backup was saved.
      */
     internal fun exported(): Map<String, Any> = prefs.all.mapNotNull { (key, value) ->
         when (value == null || !travels(key)) {
@@ -457,6 +472,8 @@ class Preferences(context: Context) {
     private companion object {
         const val FILE = "settings"
         const val SORT_PREFIX = "sort_"
+        const val KEY_AUTO_BACKUP = "auto_backup"
+        const val KEY_AUTO_BACKUP_AT = "auto_backup_at"
         const val KEY_CHECK_UPDATES = "check_updates"
         const val KEY_UPDATES_CHECKED_AT = "updates_checked_at"
         const val KEY_NEWEST_VERSION = "newest_version"
@@ -509,7 +526,7 @@ class Preferences(context: Context) {
                 KEY_DOWNLOAD_LIKES_MOBILE, KEY_DOWNLOAD_COVERS, KEY_DOWNLOAD_LYRICS, KEY_RESUME_ON_CONNECT,
                 KEY_SKIP_SILENCE, KEY_JUMP_BUTTONS, KEY_SLEEP_BUTTON, KEY_EQUALIZER_BUTTON, KEY_LATIN_BUTTON,
                 KEY_TIMING_BUTTONS, KEY_KEEP_STREAMED, KEY_LYRICS_LATIN, KEY_LYRICS_AWAKE, KEY_LYRICS_WORDS,
-                KEY_PAUSE_ON_MUTE, KEY_STOP_ON_CLOSE, KEY_CHECK_UPDATES,
+                KEY_PAUSE_ON_MUTE, KEY_STOP_ON_CLOSE, KEY_CHECK_UPDATES, KEY_AUTO_BACKUP,
             ).forEach { put(it, Boolean::class) }
             listOf(KEY_APPEARANCE, KEY_PALETTE, KEY_QUALITY, KEY_QUALITY_MOBILE, KEY_QUALITY_DOWNLOAD).forEach { put(it, String::class) }
             listOf(KEY_LYRICS_SIZE, KEY_CROSSFADE, KEY_SEMITONES).forEach { put(it, Int::class) }

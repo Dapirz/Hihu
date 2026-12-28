@@ -278,7 +278,7 @@ class HihuApplication : Application() {
 
     /**
      * Tells [offline] whether a screen of Hihu is showing, by counting the activities started, and
-     * looks for a newer Hihu as one shows.
+     * looks for a newer Hihu, and saves the weekly backup when due, as one shows.
      */
     private fun watchVisible() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -287,6 +287,7 @@ class HihuApplication : Application() {
                 started++
                 offline.setVisible(true)
                 state.updates.check()
+                state.backup.saveIfDue()
             }
             override fun onActivityStopped(activity: Activity) {
                 started = (started - 1).coerceAtLeast(0)

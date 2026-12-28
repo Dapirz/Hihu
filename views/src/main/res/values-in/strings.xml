@@ -412,6 +412,13 @@
 
     <string name="backup_title">Cadangan</string>
     <string name="backup_about">File cadangan berisi playlist, favorit, riwayat, statistik dengerin, lagu dan artis yang disembunyikan, timing lirik, pencarian, dan pengaturan. Filenya disimpan di Download/Hihu. Download dan akun YouTube Music tidak ikut.</string>
+    <string name="backup_when">Kapan dicadangkan</string>
+    <string name="backup_manual">Manual</string>
+    <string name="backup_manual_detail">Cuma saat kamu ketuk Cadangkan.</string>
+    <string name="backup_automatic">Otomatis</string>
+    <string name="backup_automatic_detail">Seminggu sekali, saat Hihu dibuka. 4 yang terbaru disimpan.</string>
+    <string name="backup_last_automatic">Cadangan otomatis terakhir: %1$s</string>
+    <string name="backup_last_failed">Cadangan otomatis terakhir gagal disimpan. Hihu akan coba lagi nanti.</string>
     <string name="backup_save">Cadangkan</string>
     <string name="backup_restore">Pulihkan</string>
     <string name="backup_saving">Mencadangkan…</string>

@@ -121,7 +121,8 @@ Built with Kotlin, Jetpack Compose and Media3.
   rename or delete one from its menu; a deletion can be undone for a few seconds.
 - Back up your playlists, favourites, history, statistics and settings to one file, and restore it
   on this phone or another. Restoring adds to what is there and puts the file's
-  settings in place. Downloads and the sign-in are not in it.
+  settings in place. Downloads and the sign-in are not in it. You can have one saved by itself
+  once a week, as you open Hihu; the 4 newest of those are kept.
 - Search within your library, with or without accents.
 - Browse the music files on your phone, and play or shuffle all of them.
 
@@ -181,6 +182,7 @@ Importing a Spotify playlist opens its public page on open.spotify.com, with no 
 looks for each song on YouTube Music.
 A backup is a readable file with your playlists, history and searches in it, saved in your
 phone's Download/Hihu folder and nowhere else. The YouTube Music session is never part of it.
+Backups are saved only when you tap "Back up", unless you choose automatic ones in Settings.
 
 ## Install
 

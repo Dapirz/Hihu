@@ -1,6 +1,7 @@
 package app.hihu.state
 
 import android.Manifest
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
@@ -8,6 +9,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.JsonReader
 import android.util.JsonToken
@@ -21,10 +23,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.EOFException
@@ -40,6 +44,12 @@ data class BackupCounts(val songs: Int, val favorites: Int, val playlists: Int)
 
 /** What a backup file holds, shown before it is restored. [localSongs] of its songs are files on a phone. */
 data class BackupPreview(val madeAt: Long, val counts: BackupCounts, val localSongs: Int)
+
+/**
+ * The weekly backup: whether it is [on], when the last one was saved on this phone (null before
+ * the first), and whether the last try [failed].
+ */
+data class AutoBackup(val on: Boolean, val lastAt: Long?, val failed: Boolean)
 
 /** Which piece of work [Backup] is busy with. */
 enum class BackupTask { Saving, Reading, Restoring }
@@ -91,6 +101,7 @@ sealed interface BackupState {
  * Android's own backup leaves the database out. Downloads, the queue, saved lyrics and the account
  * are not in it. Restoring only adds: nothing in Hihu is deleted, but settings take the file's
  * values. The other state holders keep their old lists afterwards, so Hihu must [restart].
+ * With [setAutomatic] on, a backup is also saved once a week without being asked, see [saveIfDue].
  */
 class Backup(
     context: Context,
@@ -113,6 +124,17 @@ class Backup(
     /** The file read by [read], until it is restored or let go. */
     private var pending: BackupData? = null
 
+    private val _automatic = MutableStateFlow(
+        AutoBackup(preferences.autoBackup.value, preferences.autoBackupAt.takeIf { it > 0 }, failed = false),
+    )
+    val automatic: StateFlow<AutoBackup> = _automatic.asStateFlow()
+
+    /** The automatic backup's own, so it shows no dialog and leaves a restore on screen alone. */
+    private var autoJob: Job? = null
+
+    /** When the automatic backup last failed, on the clock that only runs forward; null after one that worked. */
+    private var autoFailedAt: Long? = null
+
     /** The permission [restore] needs to find the files on the phone again. */
     val audioPermission: String = when (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         true -> Manifest.permission.READ_MEDIA_AUDIO
@@ -126,7 +148,7 @@ class Backup(
         job = scope.launch {
             _state.value = try {
                 val data = gather()
-                val path = withContext(Dispatchers.IO) { writeToDownloads(data) }
+                val path = withContext(Dispatchers.IO) { writeToDownloads(data, MANUAL_NAME) }
                 BackupState.Saved(data.counts(), path)
             } catch (e: CancellationException) {
                 throw e
@@ -135,6 +157,78 @@ class Backup(
                 Log.w(TAG, "backup: cannot write the file (${e.javaClass.simpleName})")
                 BackupState.Failed(BackupFailure.CannotWrite)
             }
+        }
+    }
+
+    /** Turns the weekly backup on, saving one right away if it is due, or off, stopping one under way. */
+    fun setAutomatic(on: Boolean) {
+        preferences.setAutoBackup(on)
+        _automatic.update { it.copy(on = on) }
+        when (on) {
+            true -> saveWhenDue(waitMs = 0)
+            false -> autoJob?.cancel()
+        }
+    }
+
+    /**
+     * The backup made by itself, to call whenever Hihu comes on screen. It saves at most once in
+     * 7 days, not again within an hour of a failure, and never with the choice off. It waits a
+     * little first, so as not to hold up the database while the app opens.
+     */
+    fun saveIfDue() = saveWhenDue(START_DELAY_MS)
+
+    private fun saveWhenDue(waitMs: Long) {
+        if (!preferences.autoBackup.value || autoJob?.isActive == true || restoring()) return
+        // A time in the future means the clock was set back, which must not hold the backup off.
+        if (System.currentTimeMillis() - preferences.autoBackupAt in 0 until WEEK_MS) return
+        autoFailedAt?.let { if (SystemClock.elapsedRealtime() - it < RETRY_MS) return }
+        autoJob = scope.launch {
+            delay(waitMs)
+            if (!preferences.autoBackup.value || restoring()) return@launch
+            try {
+                val data = gather()
+                withContext(Dispatchers.IO) {
+                    writeToDownloads(data, AUTO_NAME)
+                    val now = System.currentTimeMillis()
+                    preferences.autoBackupAt = now
+                    autoFailedAt = null
+                    _automatic.update { it.copy(lastAt = now, failed = false) }
+                    pruneAutomatic()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "backup: cannot save the automatic backup (${e.javaClass.simpleName})")
+                autoFailedAt = SystemClock.elapsedRealtime()
+                _automatic.update { it.copy(failed = true) }
+            }
+        }
+    }
+
+    /**
+     * Deletes all but the [AUTO_KEPT] newest automatic backups in Download/Hihu. Backups made by
+     * hand are never touched. A failure here only leaves old files behind.
+     */
+    private fun pruneAutomatic() {
+        try {
+            val resolver = context.contentResolver
+            val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val found = resolver.query(
+                collection,
+                arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? " +
+                    "AND ${MediaStore.MediaColumns.IS_PENDING} = 0",
+                // Android keeps the path with a slash at its end.
+                arrayOf("$FOLDER_PATH/", "$AUTO_NAME-%.json"),
+                "${MediaStore.MediaColumns._ID} DESC",
+            )?.all { it.getLong(0) }.orEmpty()
+            for (id in found.drop(AUTO_KEPT)) {
+                // One made by an earlier install is not Hihu's to delete any more.
+                runCatching { resolver.delete(ContentUris.withAppendedId(collection, id), null, null) }
+                    .onFailure { Log.w(TAG, "backup: cannot delete an old backup (${it.javaClass.simpleName})") }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "backup: cannot delete old backups (${e.javaClass.simpleName})")
         }
     }
 
@@ -215,6 +309,10 @@ class Backup(
 
     private fun busy(): Boolean = _state.value.let { it is BackupState.Working || it is BackupState.Restored }
 
+    private fun restoring(): Boolean = _state.value.let {
+        it is BackupState.Restored || it is BackupState.Working && it.task == BackupTask.Restoring
+    }
+
     /** Shows [task] as running, and lets go of a file read before unless it is the one being restored. */
     private fun start(task: BackupTask) {
         job?.cancel()
@@ -279,18 +377,17 @@ class Backup(
     }
 
     /**
-     * Writes [data] as a new file in Download/Hihu and returns where it is, under the name Android
-     * gave it: a name already taken gets a number, so an earlier backup stays. The file stays hidden
-     * from other apps until it is whole, and is deleted if it does not get that far.
+     * Writes [data] as a new file in Download/Hihu, named [nameStart] and the date, and returns where
+     * it is, under the name Android gave it: a name already taken gets a number, so an earlier backup
+     * stays. The file stays hidden from other apps until it is whole, and is deleted if it fails.
      */
-    private fun CoroutineScope.writeToDownloads(data: BackupData): String {
+    private fun CoroutineScope.writeToDownloads(data: BackupData, nameStart: String): String {
         val resolver = context.contentResolver
-        val folder = "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER"
-        val name = "hihu-backup-${LocalDate.now()}.json"
+        val name = "$nameStart-${LocalDate.now()}.json"
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, FOLDER_PATH)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -311,7 +408,7 @@ class Backup(
             resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
                 ?.use { if (it.moveToFirst()) it.getString(0) else null }
         }.getOrNull()
-        return "$folder/${saved ?: name}"
+        return "$FOLDER_PATH/${saved ?: name}"
     }
 
     private fun JsonWriter.write(data: BackupData) {
@@ -577,6 +674,19 @@ class Backup(
 
         /** The folder in the phone's Download folder that backups are saved in. */
         const val FOLDER = "Hihu"
+        val FOLDER_PATH = "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER"
+
+        /** How the names of backups made by hand and by itself start; only the latter are pruned. */
+        const val MANUAL_NAME = "hihu-backup"
+        const val AUTO_NAME = "hihu-auto"
+
+        /** How many automatic backups stay in the folder. */
+        const val AUTO_KEPT = 4
+        const val WEEK_MS = 7 * 24 * 60 * 60 * 1000L
+        const val RETRY_MS = 60 * 60 * 1000L
+
+        /** How long after Hihu comes on screen the automatic backup starts. */
+        const val START_DELAY_MS = 5_000L
 
         /** How far apart two lengths of the same file may be read. */
         const val LENGTH_SLACK_MS = 2_000L

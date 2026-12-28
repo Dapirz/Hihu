@@ -240,7 +240,7 @@ def test_settings(d):
         "Playback": ["Open YouTube Music links"],
         "Player buttons": ["Jump buttons", "Sleep timer button", "Equalizer button"],
         "Lyrics": ["Word by word", "Keep screen on", "Latin letters button", "Timing buttons"],
-        "Backup": ["^Back up$", "^Restore$"],
+        "Backup": ["^Manual$", "^Automatic$", "^Back up$", "^Restore$"],
         "About": ["Tell me about new versions", "Check now", "Send log"],
     }
     seen, labels = [], []

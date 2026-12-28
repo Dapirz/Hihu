@@ -849,7 +849,7 @@ private fun Section(title: String) {
 
 /** A radio group: one row per option, with an optional second line explaining it. */
 @Composable
-private fun <T> Choices(
+internal fun <T> Choices(
     options: List<T>,
     selected: T,
     label: (T) -> Int,

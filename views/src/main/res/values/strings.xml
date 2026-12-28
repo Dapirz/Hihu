@@ -432,6 +432,13 @@
 
     <string name="backup_title">Backup</string>
     <string name="backup_about">The backup file holds your playlists, favorites, history, listening statistics, hidden songs and artists, lyrics timing, searches and settings. It is saved in Download/Hihu. Downloads and your YouTube Music sign-in are not in it.</string>
+    <string name="backup_when">When to back up</string>
+    <string name="backup_manual">Manual</string>
+    <string name="backup_manual_detail">Only when you tap Back up.</string>
+    <string name="backup_automatic">Automatic</string>
+    <string name="backup_automatic_detail">Once a week, when you open Hihu. The 4 newest are kept.</string>
+    <string name="backup_last_automatic">Last automatic backup: %1$s</string>
+    <string name="backup_last_failed">The last automatic backup could not be saved. Hihu tries again later.</string>
     <string name="backup_save">Back up</string>
     <string name="backup_restore">Restore</string>
     <string name="backup_saving">Backing up…</string>
