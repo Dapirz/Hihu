@@ -23,10 +23,11 @@ import app.hihu.state.LikedDownloads
 import app.hihu.music.spotify.SpotifyPlaylists
 import app.hihu.state.Backup
 import app.hihu.state.BugReport
+import app.hihu.state.DayLog
 import app.hihu.state.TroubleLog
 import app.hihu.state.RecentSources
 import android.telephony.TelephonyManager
-import android.util.Log
+import app.hihu.state.Log
 import java.util.Locale
 import app.hihu.music.local.MediaStoreLibrary
 import app.hihu.music.youtube.YouTubeMusic
@@ -100,6 +101,8 @@ class HihuApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // First, so that whatever goes wrong from here on is kept.
+        val dayLog = keepLog()
         val preferences = Preferences(this)
         // Mobile data and other metered networks use their own quality; read as each song opens.
         val connectivity = getSystemService(ConnectivityManager::class.java)
@@ -221,7 +224,7 @@ class HihuApplication : Application() {
             downloads = downloads,
             hidden = hidden,
             listening = Listening(store, playback, scope),
-            bugReport = BugReport(versionName(), troubleLog, scope),
+            bugReport = BugReport(versionName(), this, dayLog, troubleLog, scope),
             backup = Backup(this, store, preferences, device, versionName(), scope, restart = ::restart),
             updates = Updates(versionName(), preferences, scope),
             loudness = normalizer::loudnessOf,
@@ -246,6 +249,23 @@ class HihuApplication : Application() {
         )
         // The home screen widget follows what plays.
         PlayerWidgetUpdater.start(this)
+    }
+
+    /**
+     * Keeps Hihu's log lines of today and yesterday on the phone, Media3's warnings and a crash
+     * included, for a bug report.
+     */
+    private fun keepLog(): DayLog {
+        val days = DayLog(File(noBackupFilesDir, LOG_DIR))
+        Log.kept = days
+        val usual = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching { days.crash(thread, error) }
+            usual?.uncaughtException(thread, error)
+        }
+        keepMediaLog(days)
+        Log.i(TAG, "app: started, Hihu ${versionName()}")
+        return days
     }
 
     /** Starts Hihu again in a new process, so every state holder reads what a restore wrote. */
@@ -284,14 +304,17 @@ class HihuApplication : Application() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0
             override fun onActivityStarted(activity: Activity) {
-                started++
+                if (started++ == 0) Log.i(TAG, "app: on screen")
                 offline.setVisible(true)
                 state.updates.check()
                 state.backup.saveIfDue()
             }
             override fun onActivityStopped(activity: Activity) {
                 started = (started - 1).coerceAtLeast(0)
-                if (started == 0) offline.setVisible(false)
+                if (started == 0) {
+                    offline.setVisible(false)
+                    Log.i(TAG, "app: out of sight")
+                }
             }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
             override fun onActivityResumed(activity: Activity) = Unit
@@ -343,6 +366,7 @@ class HihuApplication : Application() {
         const val TAG = "Hihu"
         const val RESTART_AFTER_MS = 500L
         const val TROUBLE_FILE = "trouble.log"
+        const val LOG_DIR = "log"
 
         /** What ICU answers for a time zone that belongs to no country, like UTC. */
         const val NO_REGION = "001"

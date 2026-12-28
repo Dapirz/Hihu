@@ -2,6 +2,7 @@ package app.hihu
 
 import android.media.audiofx.Equalizer
 import app.hihu.state.EqualizerInfo
+import app.hihu.state.Log
 
 /** What the phone's equalizer offers, read from one made and let go at once. */
 internal fun readEqualizer(sessionId: Int): EqualizerInfo {
@@ -36,7 +37,7 @@ private const val MILLIHERTZ = 1000
 internal fun android.content.Context.probeEqualizer(): EqualizerInfo? {
     val audio = getSystemService(android.media.AudioManager::class.java)
     return runCatching { readEqualizer(audio.generateAudioSessionId()) }.getOrElse {
-        android.util.Log.w("Hihu", "playback: no equalizer on this phone", it)
+        Log.w("Hihu", "playback: no equalizer on this phone", it)
         null
     }
 }

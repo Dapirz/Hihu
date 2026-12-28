@@ -2,7 +2,6 @@ package app.hihu.state
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
-import android.util.Log
 import app.hihu.music.MusicAccount
 import app.hihu.music.SessionExpired
 import app.hihu.music.Song

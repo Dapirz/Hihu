@@ -2,7 +2,6 @@ package app.hihu.state
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
-import android.util.Log
 import android.util.LruCache
 import app.hihu.music.Chapter
 import app.hihu.music.ChapterSource
@@ -75,7 +74,7 @@ class SongChapters(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "chapters: cannot fetch for ${song.id}", e)
+                Log.w(TAG, "chapters: cannot fetch for a song", e)
                 return@launch
             }
             cache.put(song.id, chapters)

@@ -1,7 +1,6 @@
 package app.hihu.state
 
 import android.icu.text.Transliterator
-import android.util.Log
 import com.atilika.kuromoji.dict.CharacterDefinitions
 import com.atilika.kuromoji.dict.ConnectionCosts
 import com.atilika.kuromoji.dict.InsertedDictionary

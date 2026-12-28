@@ -14,8 +14,8 @@ labels: bug
 
 **The log**
 <!--
-In Hihu, open Settings → About → Send log, and paste what it shares here. It holds Hihu's own
-log from this run, with web addresses taken out. Please read it before you post it.
+In Hihu, open Settings → About → Send log, and paste what it shares here. It holds Hihu's log of
+today and yesterday, with web addresses taken out. Please read it before you post it.
 -->
 
 ```

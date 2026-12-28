@@ -14,7 +14,6 @@ import android.provider.MediaStore
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.JsonWriter
-import android.util.Log
 import android.util.MalformedJsonException
 import app.hihu.music.CollectionKind
 import app.hihu.music.Song

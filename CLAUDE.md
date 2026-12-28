@@ -30,8 +30,9 @@ state/          app-wide state holders and all async work: Playback, Library, Se
                 Listening (how long each song is heard per day, and the statistics and streak from it), LikedDownloads
                 (hearted songs downloaded, over Wi-Fi or mobile data too), DownloadExtras (a download's cover,
                 lyrics and chapters kept for offline), KeptPlaylists (playlists kept downloaded in full, on Wi-Fi),
-                BugReport (the log a user shares for a bug, with TroubleLog's record of songs that would not
-                load, kept across runs), SleepTimer, SoundEffects (the phone's
+                BugReport (the log a user shares for a bug: why Android ended Hihu, DayLog's lines of today
+                and yesterday, fed by Log and written out at once on a crash, TroubleLog's record of songs
+                that would not load, and this run's logcat), SleepTimer, SoundEffects (the phone's
                 equalizer, asked once at start, with choices kept per output, which the service follows), AutoLists (the songs kept
                 from streaming, behind KeptStreams, and the top 50), StreamQuality (the quality each stream opens in,
                 with a pick for the playing song only, read by the resolver through the app)
@@ -145,6 +146,9 @@ one and falls back to the anonymous client, so a feature never assumes it is sig
   `values-in/strings.xml`. Counts use plurals. Log messages stay in English, prefixed by
   subsystem (`"playback: …"`). A new language also goes into `app/src/main/res/xml/locales_config.xml`,
   which lists the languages for Android's per-app language page; English is the fallback.
+- **Log through `state.Log`, never `android.util.Log`**, so a line is kept for a bug report
+  (only `Log` and `DayLog` use Android's). It stays two days: never a title, artist, id, search or
+  playlist name in a message, or in an exception Hihu builds.
 - **Every interactive element has a label.** Icon buttons take a `contentDescription` from a
   string resource; custom clickables add one through `semantics`.
 - **Icons are drawables in `ui/src/main/res/drawable`**, exposed through `ui.Icons`.

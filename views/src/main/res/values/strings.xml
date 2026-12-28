@@ -187,7 +187,7 @@
     <string name="settings_sound">Sound</string>
     <string name="settings_about">About</string>
     <string name="send_log">Send log</string>
-    <string name="send_log_detail">For a bug report, with web addresses removed. Nothing is sent by itself.</string>
+    <string name="send_log_detail">For a bug report: the last 2 days, with web addresses removed. Nothing is sent by itself.</string>
     <string name="quality_high">High</string>
     <string name="quality_high_detail">About 160 kbps. Best sound, most data and battery.</string>
     <string name="quality_normal">Normal</string>

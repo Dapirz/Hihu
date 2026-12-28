@@ -2,7 +2,6 @@ package app.hihu.state
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
-import android.util.Log
 import android.util.LruCache
 import app.hihu.music.LyricLine
 import app.hihu.music.Lyrics

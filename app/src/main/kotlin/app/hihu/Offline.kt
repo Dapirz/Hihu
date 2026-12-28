@@ -30,7 +30,7 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
-import android.util.Log
+import app.hihu.state.Log
 import app.hihu.music.LiveStreamException
 import app.hihu.music.Song
 import app.hihu.music.ResolvedStream

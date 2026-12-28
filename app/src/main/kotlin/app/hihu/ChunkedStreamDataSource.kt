@@ -2,7 +2,7 @@ package app.hihu
 
 import java.io.IOException
 import android.net.Uri
-import android.util.Log
+import app.hihu.state.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException

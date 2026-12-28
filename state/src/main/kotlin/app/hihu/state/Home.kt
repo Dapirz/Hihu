@@ -1,7 +1,6 @@
 package app.hihu.state
 
 import android.os.SystemClock
-import android.util.Log
 import app.hihu.music.Collection
 import app.hihu.music.MusicFeed
 import java.util.Calendar
@@ -155,7 +154,7 @@ class Home(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "home: cannot load songs like $artist", e)
+                Log.w(TAG, "home: cannot load songs like an artist", e)
             }
         }
     }

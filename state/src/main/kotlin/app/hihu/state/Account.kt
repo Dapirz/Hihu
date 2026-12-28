@@ -1,7 +1,6 @@
 package app.hihu.state
 
 import android.content.Context
-import android.util.Log
 import android.webkit.CookieManager
 import app.hihu.music.AccountProfile
 import app.hihu.music.Collection

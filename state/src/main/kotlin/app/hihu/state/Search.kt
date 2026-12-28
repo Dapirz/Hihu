@@ -1,6 +1,5 @@
 package app.hihu.state
 
-import android.util.Log
 import app.hihu.music.ContentUnavailable
 import app.hihu.music.MusicSearch
 import app.hihu.music.Page

@@ -2,7 +2,6 @@ package app.hihu.state
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
-import android.util.Log
 import app.hihu.music.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

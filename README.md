@@ -166,7 +166,9 @@ Built with Kotlin, Jetpack Compose and Media3.
 
 ## Privacy
 
-Hihu has no analytics or crash reporting. Searching and playing talk to YouTube. Signing in
+Hihu has no analytics or crash reporting. It keeps a log of today and yesterday on the phone: what
+the app did, errors, and when music played or stopped, not which songs. It leaves the phone only
+when you share it. Searching and playing talk to YouTube. Signing in
 is optional: it happens on Google's own page, and the session stays on the phone, encrypted
 with the Android Keystore, and goes only to YouTube Music. YouTube does not allow other apps to
 sign in this way, so it could limit the account.
@@ -199,8 +201,9 @@ has most likely changed something: try the [latest release](../../releases/lates
 on your phone and your downloads keep playing.
 
 Open an issue with the **Bug report** template. In Hihu, **Settings → About → Send log** shares
-Hihu's own log from this run, with web addresses taken out, to paste into it, with a short record
-of songs that would not load in this run and earlier ones (the error and the network, not which song).
+Hihu's log of today and yesterday, with web addresses taken out, to paste into it. It holds why
+Android closed Hihu lately (Android 11 and up), a short record of songs that would not load (the
+error and the network, not which song) and the system's lines about this run.
 
 ## Build
 

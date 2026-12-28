@@ -3,7 +3,7 @@ package app.hihu
 import android.os.SystemClock
 import android.content.Context
 import android.net.Uri
-import android.util.Log
+import app.hihu.state.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import app.hihu.music.LiveStreams

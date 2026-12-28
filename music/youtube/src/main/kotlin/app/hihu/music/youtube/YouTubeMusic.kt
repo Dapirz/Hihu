@@ -632,7 +632,7 @@ class YouTubeMusic(
         val visitor = http.visitor
         if (info.streamType == StreamType.LIVE_STREAM) {
             // Only the Apple client's playlist keeps the sound apart from the picture.
-            val playlist = info.hlsUrl.takeIf { it.isNotEmpty() } ?: error("youtube: no live stream for $id")
+            val playlist = info.hlsUrl.takeIf { it.isNotEmpty() } ?: error("youtube: no live stream")
             resolved[liveKey] = Cached(ResolvedStream(playlist, headersFor(playlist)), now + LIVE_TTL_MS, visitor)
             if (live) return resolved.getValue(liveKey).stream
             throw LiveStreamException(uri)
@@ -640,7 +640,7 @@ class YouTubeMusic(
         if (live) throw LiveStreamEndedException(uri)
         val streams = info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl }
         val audio = choose("$id@$wanted", streams, wanted, { it.itag }, { it.averageBitrate }, { it.format == MediaFormat.M4A })
-            ?: error("youtube: no playable audio stream for $id")
+            ?: error("youtube: no playable audio stream")
 
         return keep("$id@$wanted", ResolvedStream(audio.content, headersFor(audio.content)), now, visitor)
     }

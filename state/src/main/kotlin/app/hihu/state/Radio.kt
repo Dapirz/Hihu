@@ -1,7 +1,6 @@
 package app.hihu.state
 
 import android.os.SystemClock
-import android.util.Log
 import app.hihu.music.Collection
 import app.hihu.music.MusicRadio
 import app.hihu.music.Page

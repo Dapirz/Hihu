@@ -1,6 +1,5 @@
 package app.hihu.state
 
-import android.util.Log
 import app.hihu.music.Page
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

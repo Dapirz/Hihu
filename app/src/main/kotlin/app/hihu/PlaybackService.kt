@@ -11,7 +11,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Log
+import app.hihu.state.Log
 import androidx.media3.common.PlaybackException
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -196,6 +196,7 @@ class PlaybackService : MediaSessionService() {
                 audioSession.value = audioSessionId
             }
         }
+        following += PlaybackLog()
         val player = buildPlayer(main = true)
         active = player
         audioSession.value = player.audioSessionId

@@ -1,6 +1,5 @@
 package app.hihu.state
 
-import android.util.Log
 import app.hihu.music.Collection
 import app.hihu.music.CollectionKind
 import app.hihu.music.MusicSearch

@@ -173,7 +173,7 @@
     <string name="settings_sound">Suara</string>
     <string name="settings_about">Tentang</string>
     <string name="send_log">Kirim log</string>
-    <string name="send_log_detail">Untuk laporan bug, tanpa alamat web. Tidak ada yang terkirim sendiri.</string>
+    <string name="send_log_detail">Untuk laporan bug: 2 hari terakhir, tanpa alamat web. Tidak ada yang terkirim sendiri.</string>
     <string name="quality_high">Tinggi</string>
     <string name="quality_high_detail">Sekitar 160 kbps. Suara terbaik, paling boros kuota dan baterai.</string>
     <string name="quality_normal">Normal</string>

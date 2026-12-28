@@ -1,6 +1,5 @@
 package app.hihu.state
 
-import android.util.Log
 import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -28,7 +27,7 @@ class TroubleLog(private val file: File, private val scope: CoroutineScope) {
         val time = LocalDateTime.now().format(TIME)
         var text = line
         hide.filter { it.length >= HIDE_LENGTH }.forEach { text = text.replace(it, "[id]") }
-        val entry = "$time " + scrub(text).replace(PATH, "[file]").replace('\n', ' ')
+        val entry = "$time " + scrubbed(text).replace('\n', ' ')
         scope.launch(thread) {
             runCatching { write(entry) }.onFailure { Log.w(TAG, "report: cannot keep a failure", it) }
         }
@@ -62,8 +61,5 @@ class TroubleLog(private val file: File, private val scope: CoroutineScope) {
         /** Shorter than this, a part to hide would take ordinary words with it. */
         const val HIDE_LENGTH = 6
         val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
-
-        /** A path on the phone, which may hold a song's name: everything from it to the end. */
-        val PATH = Regex("""/(?:storage|sdcard|data|mnt)/.*""")
     }
 }
